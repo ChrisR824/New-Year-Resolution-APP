@@ -77,4 +77,776 @@
         <p class="text-slate-400 text-sm mb-5">Pick your display name and color so your group knows who you are.</p>
         <form id="profile-form" class="space-y-4">
           <div>
-            <label class="block text-xs text-slate-400 mb
+            <label class="block text-xs text-slate-400 mb-1">Your Name</label>
+            <input id="profile-name-input" type="text" required maxlength="24" placeholder="e.g., Chris"
+              class="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm focus:outline-none focus:border-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-2">Avatar Color</label>
+            <div id="color-picker" class="flex gap-2 flex-wrap"></div>
+          </div>
+          <button type="submit"
+            class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold rounded-xl text-sm transition">
+            Enter Group
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Main Dashboard View -->
+    <div id="dashboard-view" class="hidden space-y-6 fade-in">
+      <!-- Top Bar -->
+      <header class="flex flex-wrap items-center justify-between gap-4 bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <div class="flex items-center gap-3">
+          <button id="back-home-btn" title="Switch Group" class="w-10 h-10 rounded-xl bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-lg transition">🎯</button>
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 id="header-group-name" class="text-lg font-bold leading-tight">Group Name</h1>
+              <span id="header-group-code" class="text-xs font-mono bg-slate-800 text-indigo-300 px-2 py-0.5 rounded-md">CODE</span>
+            </div>
+            <p class="text-xs text-slate-400">Signed in as <span id="header-user-name" class="text-slate-200 font-medium"></span></p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="open-nudge-inbox-btn" class="relative px-3 py-2 bg-slate-800 hover:bg-slate-700 rounded-xl text-sm font-medium transition">
+            🔔 Nudges
+            <span id="nudge-badge" class="hidden absolute -top-1 -right-1 bg-rose-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">0</span>
+          </button>
+          <button id="open-qr-btn" class="px-3 py-2 bg-slate-800 hover:bg-slate-700 rounded-xl text-sm font-medium transition">
+            📱 Invite QR
+          </button>
+          <button id="open-add-res-btn" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-sm font-semibold transition">
+            + Add Goal
+          </button>
+        </div>
+      </header>
+
+      <!-- Accountability Watchlist (Overdue / Needs Nudge) -->
+      <section id="watchlist-section" class="hidden bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-sm font-semibold text-amber-300 flex items-center gap-2">⏰ Accountability Watchlist</h2>
+          <span class="text-xs text-amber-200/70">Overdue for a check-in (7+ days)</span>
+        </div>
+        <div id="watchlist-items" class="flex flex-wrap gap-2"></div>
+      </section>
+
+      <!-- Group Members Strip -->
+      <section class="flex items-center gap-2 overflow-x-auto pb-1">
+        <span class="text-xs text-slate-500 uppercase tracking-wider shrink-0 mr-1">Members:</span>
+        <div id="members-strip" class="flex items-center gap-2"></div>
+      </section>
+
+      <!-- Resolutions Grid -->
+      <section>
+        <div id="empty-resolutions" class="hidden text-center py-14 bg-slate-900/60 border border-dashed border-slate-800 rounded-2xl">
+          <p class="text-3xl mb-2">🚀</p>
+          <p class="text-slate-300 font-medium">No resolutions yet!</p>
+          <p class="text-slate-500 text-sm mt-1">Click <strong>+ Add Goal</strong> to post your 2027 resolution, or share the QR code with your group.</p>
+        </div>
+        <div id="resolutions-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Add Resolution Modal -->
+  <div id="add-res-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 fade-in shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-lg font-bold">Add a 2027 Resolution</h2>
+        <button data-close="add-res-modal" class="text-slate-400 hover:text-white text-xl">&times;</button>
+      </div>
+      <form id="add-res-form" class="space-y-4">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Resolution Title</label>
+          <input id="res-title" type="text" required placeholder="e.g., Read 24 books, Run a half marathon"
+            class="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm focus:outline-none focus:border-indigo-500" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Tracking Type</label>
+            <select id="res-type" class="w-full px-3 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm focus:outline-none focus:border-indigo-500">
+              <option value="percent">Percentage (0–100%)</option>
+              <option value="numeric">Numeric Target</option>
+            </select>
+          </div>
+          <div id="res-target-wrap" class="hidden">
+            <label class="block text-xs text-slate-400 mb-1">Target Number</label>
+            <input id="res-target" type="number" min="1" value="52"
+              class="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm focus:outline-none focus:border-indigo-500" />
+          </div>
+        </div>
+        <div id="res-unit-wrap" class="hidden">
+          <label class="block text-xs text-slate-400 mb-1">Unit (e.g., books, miles, workouts)</label>
+          <input id="res-unit" type="text" placeholder="books"
+            class="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm focus:outline-none focus:border-indigo-500" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Accountability Partner (Optional)</label>
+          <select id="res-partner" class="w-full px-3 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm focus:outline-none focus:border-indigo-500">
+            <option value="">Anyone in the group</option>
+          </select>
+        </div>
+        <button type="submit" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold rounded-xl text-sm transition">
+          Save Resolution
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Check-In Modal -->
+  <div id="checkin-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 fade-in shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-lg font-bold">Log Progress Check-In</h2>
+        <button data-close="checkin-modal" class="text-slate-400 hover:text-white text-xl">&times;</button>
+      </div>
+      <p id="checkin-res-title" class="text-sm text-indigo-300 font-medium mb-4"></p>
+      <form id="checkin-form" class="space-y-4">
+        <input type="hidden" id="checkin-res-id" />
+        <div>
+          <label id="checkin-value-label" class="block text-xs text-slate-400 mb-1">Current Progress</label>
+          <input id="checkin-value" type="number" min="0" required
+            class="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm focus:outline-none focus:border-indigo-500" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">How's it going?</label>
+          <div class="grid grid-cols-3 gap-2">
+            <label class="cursor-pointer">
+              <input type="radio" name="vibe" value="🔥 Crushing It" class="peer hidden" checked />
+              <div class="text-center py-2 px-1 rounded-xl border border-slate-800 bg-slate-950 peer-checked:border-emerald-500 peer-checked:bg-emerald-500/15 text-xs">🔥 Crushing It</div>
+            </label>
+            <label class="cursor-pointer">
+              <input type="radio" name="vibe" value="✅ On Track" class="peer hidden" />
+              <div class="text-center py-2 px-1 rounded-xl border border-slate-800 bg-slate-950 peer-checked:border-indigo-500 peer-checked:bg-indigo-500/15 text-xs">✅ On Track</div>
+            </label>
+            <label class="cursor-pointer">
+              <input type="radio" name="vibe" value="😅 Struggling" class="peer hidden" />
+              <div class="text-center py-2 px-1 rounded-xl border border-slate-800 bg-slate-950 peer-checked:border-amber-500 peer-checked:bg-amber-500/15 text-xs">😅 Struggling</div>
+            </label>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Quick Update Note</label>
+          <textarea id="checkin-note" rows="2" placeholder="What went well or what's blocking you?"
+            class="w-full px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-xl text-sm focus:outline-none focus:border-indigo-500"></textarea>
+        </div>
+        <button type="submit" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded-xl text-sm transition">
+          Post Check-In
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- QR Invite Modal -->
+  <div id="qr-modal" class="hidden fixed inset-0 bg-black/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-sm w-full p-6 text-center fade-in shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-lg font-bold">Scan to Join Group</h2>
+        <button data-close="qr-modal" class="text-slate-400 hover:text-white text-xl">&times;</button>
+      </div>
+      <p id="qr-group-title" class="text-indigo-300 font-semibold mb-4"></p>
+      <div class="bg-white p-4 rounded-2xl inline-block mb-4">
+        <div id="qrcode-container"></div>
+      </div>
+      <p class="text-xs text-slate-400 mb-3">Group Code: <span id="qr-code-text" class="font-mono text-white font-bold"></span></p>
+      <div class="flex gap-2 mb-3">
+        <button id="copy-link-btn" class="flex-1 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold transition">Copy Invite Link</button>
+        <button id="download-qr-btn" class="flex-1 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-semibold transition">Download PNG</button>
+      </div>
+      <details class="text-left text-xs text-slate-400 border-t border-slate-800 pt-3">
+        <summary class="cursor-pointer hover:text-slate-200">Custom Site URL (Optional)</summary>
+        <div class="mt-2 flex gap-1.5">
+          <input id="custom-url-input" type="url" placeholder="https://..."
+            class="flex-1 px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-200" />
+          <button id="apply-custom-url-btn" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 rounded-lg text-xs text-white">Update</button>
+        </div>
+      </details>
+    </div>
+  </div>
+
+  <!-- Nudge Inbox Modal -->
+  <div id="nudge-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 fade-in shadow-2xl max-h-[80vh] flex flex-col">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-lg font-bold">🔔 Your Nudge &amp; Cheer Inbox</h2>
+        <button data-close="nudge-modal" class="text-slate-400 hover:text-white text-xl">&times;</button>
+      </div>
+      <div id="nudge-list" class="space-y-2 overflow-y-auto flex-1 pr-1"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 bg-slate-800 border border-slate-700 text-white px-4 py-2.5 rounded-xl text-sm shadow-xl z-50"></div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc,
+      collection, addDoc, onSnapshot, serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    // =========================================================================
+    // FIREBASE CONFIG (Pre-filled for resolve2027)
+    // =========================================================================
+    const MANUAL_FIREBASE_CONFIG = {
+      apiKey: "AIzaSyC0KW_7VIoBWT7X51Uhi5UF-DVVAjg5yU8",
+      authDomain: "resolve2027.firebaseapp.com",
+      projectId: "resolve2027",
+      storageBucket: "resolve2027.firebasestorage.app",
+      messagingSenderId: "240219487986",
+      appId: "1:240219487986:web:3fc563e28eb3762bbe9a6b"
+    };
+
+    const app = initializeApp(MANUAL_FIREBASE_CONFIG);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    // State
+    let currentUser = null;
+    let currentGroupId = null;
+    let currentGroupData = null;
+    let currentMember = null;
+    let membersMap = {};
+    let resolutionsList = [];
+    let nudgesList = [];
+    let unsubscribers = [];
+    let selectedColor = "#6366f1";
+
+    const COLORS = ["#6366f1", "#10b981", "#f59e0b", "#ec4899", "#06b6d4", "#8b5cf6", "#ef4444", "#84cc16"];
+    const OVERDUE_MS = 7 * 24 * 60 * 60 * 1000;
+
+    // Helpers
+    const $ = (id) => document.getElementById(id);
+    function showToast(msg) {
+      const t = $("toast");
+      t.textContent = msg;
+      t.classList.remove("hidden");
+      setTimeout(() => t.classList.add("hidden"), 2800);
+    }
+
+    function randomCode(len = 6) {
+      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      let out = "";
+      for (let i = 0; i < len; i++) out += chars[Math.floor(Math.random() * chars.length)];
+      return out;
+    }
+
+    function getRecentGroups() {
+      try { return JSON.parse(localStorage.getItem("r2027_recent") || "[]"); } catch { return []; }
+    }
+    function saveRecentGroup(id, name) {
+      const list = getRecentGroups().filter((g) => g.id !== id);
+      list.unshift({ id, name });
+      localStorage.setItem("r2027_recent", JSON.stringify(list.slice(0, 6)));
+    }
+
+    function renderRecentGroups() {
+      const list = getRecentGroups();
+      const wrap = $("recent-groups-container");
+      const container = $("recent-groups-list");
+      if (!list.length) { wrap.classList.add("hidden"); return; }
+      wrap.classList.remove("hidden");
+      container.innerHTML = list.map((g) => `
+        <button data-goto="${g.id}" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 rounded-lg text-xs font-medium text-slate-200 transition">
+          ${escapeHtml(g.name)} <span class="text-slate-500 font-mono ml-1">${g.id}</span>
+        </button>
+      `).join("");
+      container.querySelectorAll("button").forEach((btn) => {
+        btn.addEventListener("click", () => enterGroup(btn.dataset.goto));
+      });
+    }
+
+    function escapeHtml(str = "") {
+      return String(str).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+    }
+
+    function timeAgo(ts) {
+      if (!ts) return "just now";
+      const ms = ts.toMillis ? ts.toMillis() : ts;
+      const diff = Math.max(0, Date.now() - ms);
+      const mins = Math.floor(diff / 60000);
+      if (mins < 1) return "just now";
+      if (mins < 60) return `${mins}m ago`;
+      const hrs = Math.floor(mins / 60);
+      if (hrs < 24) return `${hrs}h ago`;
+      const days = Math.floor(hrs / 24);
+      return `${days}d ago`;
+    }
+
+    // Color Picker Setup
+    function initColorPicker() {
+      const cp = $("color-picker");
+      cp.innerHTML = COLORS.map((c) => `
+        <button type="button" data-color="${c}"
+          class="w-8 h-8 rounded-full border-2 transition ${c === selectedColor ? "border-white scale-110" : "border-transparent"}"
+          style="background:${c}"></button>
+      `).join("");
+      cp.querySelectorAll("button").forEach((b) => {
+        b.addEventListener("click", () => {
+          selectedColor = b.dataset.color;
+          initColorPicker();
+        });
+      });
+    }
+
+    // Cleanup Firestore listeners
+    function clearListeners() {
+      unsubscribers.forEach((u) => u());
+      unsubscribers = [];
+    }
+
+    // Navigation
+    function showView(viewId) {
+      ["loading-view", "landing-view", "dashboard-view"].forEach((id) => $(id).classList.add("hidden"));
+      $(viewId).classList.remove("hidden");
+    }
+
+    // Enter a Group
+    async function enterGroup(groupId) {
+      clearListeners();
+      const code = groupId.trim().toUpperCase();
+      showView("loading-view");
+
+      try {
+        const gRef = doc(db, "groups", code);
+        const gSnap = await getDoc(gRef);
+        if (!gSnap.exists()) {
+          showToast(`Group "${code}" not found.`);
+          history.replaceState({}, "", window.location.pathname);
+          renderRecentGroups();
+          showView("landing-view");
+          return;
+        }
+
+        currentGroupId = code;
+        currentGroupData = gSnap.data();
+        saveRecentGroup(code, currentGroupData.name);
+
+        // Update URL with ?group=CODE
+        const newUrl = `${window.location.pathname}?group=${code}`;
+        history.replaceState({}, "", newUrl);
+
+        // Check if current user is already a member
+        const mRef = doc(db, "groups", code, "members", currentUser.uid);
+        const mSnap = await getDoc(mRef);
+        if (mSnap.exists()) {
+          currentMember = mSnap.data();
+          startDashboard();
+        } else {
+          $("onboarding-group-name").textContent = currentGroupData.name;
+          initColorPicker();
+          showView("dashboard-view");
+          $("profile-modal").classList.remove("hidden");
+        }
+      } catch (err) {
+        console.error(err);
+        showToast("Error loading group. Check Firebase rules.");
+        showView("landing-view");
+      }
+    }
+
+    function startDashboard() {
+      $("profile-modal").classList.add("hidden");
+      $("header-group-name").textContent = currentGroupData.name;
+      $("header-group-code").textContent = currentGroupId;
+      $("header-user-name").textContent = currentMember.name;
+      showView("dashboard-view");
+
+      // Subscribe to members
+      const unsubMembers = onSnapshot(collection(db, "groups", currentGroupId, "members"), (snap) => {
+        membersMap = {};
+        snap.forEach((d) => { membersMap[d.id] = { id: d.id, ...d.data() }; });
+        renderMembers();
+        renderPartnerSelect();
+        renderResolutions();
+      });
+
+      // Subscribe to resolutions
+      const unsubRes = onSnapshot(collection(db, "groups", currentGroupId, "resolutions"), (snap) => {
+        resolutionsList = [];
+        snap.forEach((d) => resolutionsList.push({ id: d.id, ...d.data() }));
+        resolutionsList.sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+        renderResolutions();
+      });
+
+      // Subscribe to nudges
+      const unsubNudges = onSnapshot(collection(db, "groups", currentGroupId, "nudges"), (snap) => {
+        nudgesList = [];
+        snap.forEach((d) => {
+          const data = d.data();
+          if (data.toUid === currentUser.uid) nudgesList.push({ id: d.id, ...data });
+        });
+        nudgesList.sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+        renderNudgeBadge();
+      });
+
+      unsubscribers.push(unsubMembers, unsubRes, unsubNudges);
+    }
+
+    function renderMembers() {
+      const strip = $("members-strip");
+      const list = Object.values(membersMap);
+      strip.innerHTML = list.map((m) => `
+        <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900 border border-slate-800 shrink-0">
+          <span class="w-2.5 h-2.5 rounded-full" style="background:${m.color || "#6366f1"}"></span>
+          <span class="text-xs font-medium text-slate-200">${escapeHtml(m.name)}</span>
+        </div>
+      `).join("");
+    }
+
+    function renderPartnerSelect() {
+      const sel = $("res-partner");
+      const others = Object.values(membersMap).filter((m) => m.id !== currentUser.uid);
+      sel.innerHTML = `<option value="">Anyone in the group</option>` +
+        others.map((m) => `<option value="${m.id}">${escapeHtml(m.name)}</option>`).join("");
+    }
+
+    function renderResolutions() {
+      const grid = $("resolutions-grid");
+      const empty = $("empty-resolutions");
+      const watchlistSec = $("watchlist-section");
+      const watchlistItems = $("watchlist-items");
+
+      if (!resolutionsList.length) {
+        empty.classList.remove("hidden");
+        grid.innerHTML = "";
+        watchlistSec.classList.add("hidden");
+        return;
+      }
+      empty.classList.add("hidden");
+
+      const overdueList = [];
+
+      grid.innerHTML = resolutionsList.map((r) => {
+        const owner = membersMap[r.ownerUid] || { name: r.ownerName || "Member", color: "#6366f1" };
+        const partner = r.partnerUid && membersMap[r.partnerUid] ? membersMap[r.partnerUid].name : null;
+        const isMine = r.ownerUid === currentUser.uid;
+        const pct = r.type === "numeric"
+          ? Math.min(100, Math.round(((r.current || 0) / (r.target || 1)) * 100))
+          : Math.min(100, Math.round(r.current || 0));
+
+        const lastMs = r.lastCheckInAt?.toMillis ? r.lastCheckInAt.toMillis() : (r.lastCheckInAt || Date.now());
+        const isOverdue = (Date.now() - lastMs) > OVERDUE_MS;
+        if (isOverdue) overdueList.push({ r, owner });
+
+        const progressLabel = r.type === "numeric"
+          ? `${r.current || 0} / ${r.target} ${escapeHtml(r.unit || "")} (${pct}%)`
+          : `${pct}%`;
+
+        const latestNote = r.history && r.history.length ? r.history[0] : null;
+
+        return `
+          <div class="bg-slate-900 border ${isOverdue ? "border-amber-500/50" : "border-slate-800"} rounded-2xl p-5 flex flex-col justify-between gap-4 shadow-lg">
+            <div>
+              <div class="flex items-start justify-between gap-2 mb-2">
+                <div class="flex items-center gap-2">
+                  <div class="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0" style="background:${owner.color}">
+                    ${escapeHtml(owner.name.slice(0, 2).toUpperCase())}
+                  </div>
+                  <div>
+                    <p class="text-xs text-slate-400">${escapeHtml(owner.name)} ${partner ? `· Buddy: <span class="text-indigo-300">${escapeHtml(partner)}</span>` : ""}</p>
+                    <h3 class="font-bold text-base leading-snug">${escapeHtml(r.title)}</h3>
+                  </div>
+                </div>
+                ${isOverdue ? `<span class="text-[11px] font-semibold bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded-full shrink-0">Overdue</span>` : ""}
+              </div>
+
+              <!-- Progress Bar -->
+              <div class="mt-3">
+                <div class="flex justify-between text-xs mb-1">
+                  <span class="text-slate-300 font-medium">${progressLabel}</span>
+                  <span class="text-slate-500">Updated ${timeAgo(lastMs)}</span>
+                </div>
+                <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+                  <div class="h-full rounded-full transition-all duration-300" style="width:${pct}%; background:${owner.color}"></div>
+                </div>
+              </div>
+
+              ${latestNote ? `
+                <div class="mt-3 bg-slate-950/80 border border-slate-800/80 rounded-xl p-2.5 text-xs">
+                  <span class="font-semibold text-slate-200">${escapeHtml(latestNote.vibe || "")}</span>
+                  ${latestNote.note ? `<p class="text-slate-400 mt-0.5">${escapeHtml(latestNote.note)}</p>` : ""}
+                </div>
+              ` : ""}
+            </div>
+
+            <!-- Actions -->
+            <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
+              ${isMine ? `
+                <div class="flex items-center gap-2 w-full">
+                  <button data-checkin="${r.id}" class="flex-1 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-semibold transition">
+                    + Log Check-In
+                  </button>
+                  <button data-sim-overdue="${r.id}" title="Simulate Overdue (Test Nudges)" class="px-2.5 py-2 bg-slate-800 hover:bg-slate-700 rounded-xl text-xs transition">⏰</button>
+                  <button data-del-res="${r.id}" title="Delete Goal" class="px-2.5 py-2 bg-slate-800 hover:bg-rose-600/80 rounded-xl text-xs transition">🗑️</button>
+                </div>
+              ` : `
+                <div class="flex items-center gap-2 w-full">
+                  <button data-nudge="${r.id}" data-type="nudge" class="flex-1 py-2 bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/30 text-amber-300 rounded-xl text-xs font-semibold transition">
+                    👋 Nudge Update
+                  </button>
+                  <button data-nudge="${r.id}" data-type="cheer" class="flex-1 py-2 bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/30 text-indigo-300 rounded-xl text-xs font-semibold transition">
+                    🎉 Send Cheer
+                  </button>
+                </div>
+              `}
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      // Watchlist render
+      if (overdueList.length) {
+        watchlistSec.classList.remove("hidden");
+        watchlistItems.innerHTML = overdueList.map(({ r, owner }) => `
+          <button data-nudge="${r.id}" data-type="nudge"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 border border-amber-500/40 rounded-xl text-xs text-amber-200 transition">
+            <span>👋 Nudge <strong>${escapeHtml(owner.name)}</strong> (${escapeHtml(r.title)})</span>
+          </button>
+        `).join("");
+      } else {
+        watchlistSec.classList.add("hidden");
+      }
+
+      // Bind card buttons
+      document.querySelectorAll("[data-checkin]").forEach((btn) => {
+        btn.addEventListener("click", () => openCheckInModal(btn.dataset.checkin));
+      });
+      document.querySelectorAll("[data-sim-overdue]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const eightDaysAgo = Date.now() - (8 * 24 * 60 * 60 * 1000);
+          await updateDoc(doc(db, "groups", currentGroupId, "resolutions", btn.dataset.simOverdue), {
+            lastCheckInAt: eightDaysAgo
+          });
+          showToast("Simulated 8 days overdue!");
+        });
+      });
+      document.querySelectorAll("[data-del-res]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          if (!confirm("Delete this resolution?")) return;
+          await deleteDoc(doc(db, "groups", currentGroupId, "resolutions", btn.dataset.delRes));
+          showToast("Resolution deleted.");
+        });
+      });
+      document.querySelectorAll("[data-nudge]").forEach((btn) => {
+        btn.addEventListener("click", () => sendNudge(btn.dataset.nudge, btn.dataset.type));
+      });
+    }
+
+    async function sendNudge(resId, type) {
+      const r = resolutionsList.find((x) => x.id === resId);
+      if (!r) return;
+      const msg = type === "cheer"
+        ? `🎉 ${currentMember.name} cheered you on for "${r.title}"!`
+        : `👋 ${currentMember.name} nudged you to post an update on "${r.title}"!`;
+      await addDoc(collection(db, "groups", currentGroupId, "nudges"), {
+        toUid: r.ownerUid,
+        fromUid: currentUser.uid,
+        fromName: currentMember.name,
+        message: msg,
+        read: false,
+        createdAt: serverTimestamp()
+      });
+      showToast(type === "cheer" ? "Cheer sent! 🎉" : "Nudge sent! 👋");
+    }
+
+    function renderNudgeBadge() {
+      const unread = nudgesList.filter((n) => !n.read).length;
+      const badge = $("nudge-badge");
+      if (unread > 0) {
+        badge.textContent = unread;
+        badge.classList.remove("hidden");
+      } else {
+        badge.classList.add("hidden");
+      }
+
+      const listEl = $("nudge-list");
+      if (!nudgesList.length) {
+        listEl.innerHTML = `<p class="text-sm text-slate-500 text-center py-8">No nudges or cheers yet.</p>`;
+      } else {
+        listEl.innerHTML = nudgesList.map((n) => `
+          <div class="p-3 rounded-xl border ${n.read ? "bg-slate-950/50 border-slate-800/60" : "bg-indigo-500/10 border-indigo-500/30"}">
+            <p class="text-sm text-slate-200">${escapeHtml(n.message)}</p>
+            <p class="text-[11px] text-slate-500 mt-1">${timeAgo(n.createdAt)}</p>
+          </div>
+        `).join("");
+      }
+    }
+
+    function openCheckInModal(resId) {
+      const r = resolutionsList.find((x) => x.id === resId);
+      if (!r) return;
+      $("checkin-res-id").value = r.id;
+      $("checkin-res-title").textContent = r.title;
+      $("checkin-value-label").textContent = r.type === "numeric"
+        ? `Current Progress (out of ${r.target} ${r.unit || ""})`
+        : "Current Progress (0–100%)";
+      $("checkin-value").max = r.type === "numeric" ? r.target * 2 : 100;
+      $("checkin-value").value = r.current || 0;
+      $("checkin-note").value = "";
+      $("checkin-modal").classList.remove("hidden");
+    }
+
+    // QR Code Generation
+    function buildInviteUrl(customBase = "") {
+      const base = customBase.trim() || `${window.location.origin}${window.location.pathname}`;
+      return `${base.replace(/\/$/, "")}/?group=${currentGroupId}`.replace("//?group=", "/?group=");
+    }
+
+    function renderQR(customBase = "") {
+      const url = buildInviteUrl(customBase);
+      $("qr-group-title").textContent = currentGroupData.name;
+      $("qr-code-text").textContent = currentGroupId;
+      $("custom-url-input").value = customBase || `${window.location.origin}${window.location.pathname}`;
+      const container = $("qrcode-container");
+      container.innerHTML = "";
+      new QRCode(container, { text: url, width: 200, height: 200, correctLevel: QRCode.CorrectLevel.M });
+      $("copy-link-btn").onclick = () => {
+        navigator.clipboard.writeText(url);
+        showToast("Invite link copied!");
+      };
+      $("download-qr-btn").onclick = () => {
+        const canvas = container.querySelector("canvas");
+        if (!canvas) return;
+        const a = document.createElement("a");
+        a.download = `Resolve2027-${currentGroupId}.png`;
+        a.href = canvas.toDataURL("image/png");
+        a.click();
+      };
+    }
+
+    // Event Listeners
+    document.querySelectorAll("[data-close]").forEach((btn) => {
+      btn.addEventListener("click", () => $(btn.dataset.close).classList.add("hidden"));
+    });
+
+    $("create-group-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = $("new-group-name").value.trim();
+      if (!name) return;
+      const code = randomCode(6);
+      await setDoc(doc(db, "groups", code), {
+        name,
+        createdBy: currentUser.uid,
+        createdAt: serverTimestamp()
+      });
+      $("new-group-name").value = "";
+      enterGroup(code);
+    });
+
+    $("join-group-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const code = $("join-group-code").value.trim().toUpperCase();
+      if (code) enterGroup(code);
+    });
+
+    $("profile-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = $("profile-name-input").value.trim();
+      if (!name) return;
+      const memberData = { name, color: selectedColor, joinedAt: serverTimestamp() };
+      await setDoc(doc(db, "groups", currentGroupId, "members", currentUser.uid), memberData);
+      currentMember = memberData;
+      startDashboard();
+    });
+
+    $("back-home-btn").addEventListener("click", () => {
+      clearListeners();
+      history.replaceState({}, "", window.location.pathname);
+      renderRecentGroups();
+      showView("landing-view");
+    });
+
+    $("open-add-res-btn").addEventListener("click", () => $("add-res-modal").classList.remove("hidden"));
+    $("res-type").addEventListener("change", (e) => {
+      const isNum = e.target.value === "numeric";
+      $("res-target-wrap").classList.toggle("hidden", !isNum);
+      $("res-unit-wrap").classList.toggle("hidden", !isNum);
+    });
+
+    $("add-res-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const title = $("res-title").value.trim();
+      const type = $("res-type").value;
+      const target = type === "numeric" ? Number($("res-target").value) || 100 : 100;
+      const unit = type === "numeric" ? $("res-unit").value.trim() : "%";
+      const partnerUid = $("res-partner").value || null;
+
+      await addDoc(collection(db, "groups", currentGroupId, "resolutions"), {
+        title,
+        type,
+        target,
+        unit,
+        current: 0,
+        partnerUid,
+        ownerUid: currentUser.uid,
+        ownerName: currentMember.name,
+        history: [],
+        lastCheckInAt: Date.now(),
+        createdAt: serverTimestamp()
+      });
+      $("add-res-form").reset();
+      $("res-target-wrap").classList.add("hidden");
+      $("res-unit-wrap").classList.add("hidden");
+      $("add-res-modal").classList.add("hidden");
+      showToast("Resolution added! 🎯");
+    });
+
+    $("checkin-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const id = $("checkin-res-id").value;
+      const r = resolutionsList.find((x) => x.id === id);
+      if (!r) return;
+      const val = Number($("checkin-value").value) || 0;
+      const vibe = document.querySelector('input[name="vibe"]:checked')?.value || "✅ On Track";
+      const note = $("checkin-note").value.trim();
+      const newHistory = [{ value: val, vibe, note, at: Date.now() }, ...(r.history || [])].slice(0, 20);
+
+      await updateDoc(doc(db, "groups", currentGroupId, "resolutions", id), {
+        current: val,
+        history: newHistory,
+        lastCheckInAt: Date.now()
+      });
+      $("checkin-modal").classList.add("hidden");
+      showToast("Check-in posted! 🔥");
+    });
+
+    $("open-qr-btn").addEventListener("click", () => {
+      renderQR();
+      $("qr-modal").classList.remove("hidden");
+    });
+    $("apply-custom-url-btn").addEventListener("click", () => {
+      renderQR($("custom-url-input").value);
+      showToast("QR updated!");
+    });
+
+    $("open-nudge-inbox-btn").addEventListener("click", async () => {
+      $("nudge-modal").classList.remove("hidden");
+      for (const n of nudgesList.filter((x) => !x.read)) {
+        updateDoc(doc(db, "groups", currentGroupId, "nudges", n.id), { read: true });
+      }
+    });
+
+    // Boot Auth
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        currentUser = user;
+        const params = new URLSearchParams(window.location.search);
+        const groupParam = params.get("group");
+        if (groupParam) {
+          enterGroup(groupParam);
+        } else {
+          renderRecentGroups();
+          showView("landing-view");
+        }
+      } else {
+        signInAnonymously(auth).catch((err) => {
+          console.error(err);
+          showToast("Enable Anonymous Auth in Firebase!");
+        });
+      }
+    });
+  </script>
+</body>
+</html>
