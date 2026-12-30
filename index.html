@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Resolve2027 — Group Resolution Tracker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .fade-in { animation: fadeIn 0.2s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen">
+  <!-- App Root -->
+  <div id="app" class="max-w-5xl mx-auto px-4 py-6 pb-20">
+    <!-- Loading State -->
+    <div id="loading-view" class="flex flex-col items-center justify-center min-h-[60vh] gap-3">
+      <div class="w-10 h-10 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
+      <p class="text-slate-400 text-sm">Connecting to Resolve2027...</p>
+    </div>
+
+    <!-- Landing / Group Entry View -->
+    <div id="landing-view" class="hidden max-w-md mx-auto mt-10 fade-in">
+      <div class="text-center mb-8">
+        <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-indigo-600/20 border border-indigo-500/30 text-3xl mb-3">🎯</div>
+        <h1 class="text-3xl font-bold tracking-tight">Resolve2027</h1>
+        <p class="text-slate-400 mt-1 text-sm">Track New Year's resolutions together &amp; keep each other accountable all year.</p>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-6 shadow-xl">
+        <!-- Create Group -->
+        <div>
+          <h2 class="text-sm font-semibold uppercase tracking-wider text-indigo-400 mb-3">Start a New Group</h2>
+          <form id="create-group-form" class="space-y-3">
+            <input id="new-group-name" type="text" required placeholder="e.g., Randel Family, Squad 2027"
+              class="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm focus:outline-none focus:border-indigo-500" />
+            <button type="submit"
+              class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold rounded-xl text-sm transition">
+              Create Group &amp; Get QR Code
+            </button>
+          </form>
+        </div>
+
+        <div class="relative flex items-center">
+          <div class="flex-grow border-t border-slate-800"></div>
+          <span class="px-3 text-xs text-slate-500 uppercase">or</span>
+          <div class="flex-grow border-t border-slate-800"></div>
+        </div>
+
+        <!-- Join Group -->
+        <div>
+          <h2 class="text-sm font-semibold uppercase tracking-wider text-emerald-400 mb-3">Join with Group Code</h2>
+          <form id="join-group-form" class="flex gap-2">
+            <input id="join-group-code" type="text" required placeholder="Enter 6-letter code"
+              class="flex-1 px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm uppercase tracking-widest focus:outline-none focus:border-emerald-500" />
+            <button type="submit"
+              class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded-xl text-sm transition">
+              Join
+            </button>
+          </form>
+        </div>
+
+        <!-- Recent Groups -->
+        <div id="recent-groups-container" class="hidden pt-2 border-t border-slate-800">
+          <p class="text-xs text-slate-500 uppercase tracking-wider mb-2">Your Recent Groups</p>
+          <div id="recent-groups-list" class="flex flex-wrap gap-2"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Profile Onboarding Modal (for joining a group) -->
+    <div id="profile-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-sm w-full p-6 fade-in shadow-2xl">
+        <h2 class="text-xl font-bold mb-1">Welcome to <span id="onboarding-group-name" class="text-indigo-400"></span>!</h2>
+        <p class="text-slate-400 text-sm mb-5">Pick your display name and color so your group knows who you are.</p>
+        <form id="profile-form" class="space-y-4">
+          <div>
+            <label class="block text-xs text-slate-400 mb
