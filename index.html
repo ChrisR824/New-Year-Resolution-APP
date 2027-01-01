@@ -72,6 +72,9 @@ input,select,textarea{width:100%;background:#0a1c21;border:1.5px solid var(--lin
 #newv{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(118px + env(safe-area-inset-bottom));z-index:30;background:var(--sun);color:#2d1f00;border-radius:22px;padding:10px 18px;display:flex;gap:8px;align-items:center;font-size:16px;white-space:nowrap;box-shadow:0 6px 24px #0006}#newv b{text-decoration:underline}
 .hubt{background:none;padding:0 6px;min-height:44px;color:inherit;text-shadow:0 1px 6px #0009;font:inherit;text-align:center}
 .crewr{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:10px 14px 10px 10px;min-height:64px}.crewr i{width:44px;height:44px;border-radius:12px;flex:none}.crewr .f{display:grid;gap:1px;min-width:0}.crewr b{overflow:hidden;text-overflow:ellipsis}.crewr.on{box-shadow:inset 0 0 0 2px var(--gold)}
+.trip{position:fixed;left:50%;top:32%;transform:translateX(-50%);z-index:20;pointer-events:none;text-align:center;color:#fff;text-shadow:0 2px 14px #000c,0 0 3px #000a;display:grid;gap:2px;width:min(92vw,560px);animation:tripin .6s both}.trip b{font-family:var(--disp,inherit);font-size:clamp(30px,8vw,46px);line-height:1.05}.trip span{font-size:18px;font-weight:700}.trip.off{opacity:0;transition:opacity .6s}@keyframes tripin{from{opacity:0;translate:0 10px}}
+#hud,#dock,#demo{transition:opacity .5s}.walkin :is(#hud,#dock,#demo){opacity:0;pointer-events:none}
+.trip b{font-family:"Grenze Gotisch",Georgia,serif}[data-skin=space] .trip b{font-family:"Chakra Petch",sans-serif}[data-skin=luxe] .trip b{font-family:"Limelight",Georgia,serif;font-weight:400}[data-skin=anime] .trip b{font-family:"Mochiy Pop One",sans-serif;font-weight:400}
 
 </style>
 </head>
@@ -768,7 +771,7 @@ const World=(()=>{
   return g;
  }
  function pose(g,t){
-  const u=g.userData,p=t+u.ph,c=u.cond;
+  const u=g.userData,p=t+u.ph,c=u.cond,wk=u.walk||0;
   u.anim.orbit.forEach((o,i)=>{o.rotation.y=t*(i%2?-.7:.7)});u.anim.wings.forEach(([w,s])=>{w.rotation.y=s*(.32+Math.sin(p*(c==="radiant"?4.2:2.2))*(c==="frozen"?0:.28))});
   if(c!=="frozen"){
    const sp=c==="weary"||c==="resting"?1.1:c==="radiant"?3.4:2.1;
@@ -778,6 +781,8 @@ const World=(()=>{
    u.body.position.y=c==="radiant"?Math.abs(Math.sin(p*2.6))*.12:0;
   }else u.body.position.x=Math.sin(p*34)*.012;
   if(u.jump>0){u.jump=Math.max(0,u.jump-.016);const k=1-u.jump/1.4;u.body.position.y+=Math.abs(Math.sin(k*Math.PI*3))*1.15*(1-k*.5);u.body.rotation.y=smooth(0,.7,k)*Math.PI*2;u.R.rotation.z=2.5}else u.body.rotation.y=0;
+  /* a happy little waddle: lean side to side, bounce, swing the arms */
+  {const s=Math.sin(p*(u.run?11:8.5)),hx=u.L.userData.hold?u.L.userData.hold[0]:0;u.body.rotation.z=s*.1*wk;u.L.rotation.x=hx+(hx?s*.12:s*.6)*wk;u.R.rotation.x=-s*.6*wk;if(wk>.02&&!(u.jump>0)){u.body.position.y=Math.abs(s)*.09*wk;u.R.rotation.z+=(.34-u.R.rotation.z)*wk}}
   if(u.ring)u.ring.material.opacity=(.1+.34*(st.dark??1))+Math.sin(p*2)*.06;
   if(u.pet)u.pet.position.y=Math.abs(Math.sin(p*3.1))*.1;
  }
@@ -811,12 +816,14 @@ const World=(()=>{
  let boss,bossK="",bossHit=0,bossDie=0,isles=[],rune,moon,R,scene,cam,sun,hemi,fireLight,sky,land,avs=[],camp,flames=[],lamps=[],wx,sparks,aur,beam,pond,baskets,S0={},st={},tags,onPick,yaw=0,yawT=0,focus=0,focusT=0,shake=0,side=0,clock,running=true,steam;
  /* where the landmark stands and how tall it looks, so it always fits beside the boss */
  const tallView=()=>innerWidth/innerHeight<.8,LX=16,LH={fantasy:23,space:34,luxe:50,anime:32};
- const placeMark=()=>{const u=land&&land.userData;if(!u||!u.castle)return;const t=tallView(),x=t?10:26,h=t?21:24;u.castle.position.set(x,2.5,-100);u.castle.scale.setScalar(h/LH[SKIN]);u.halo.position.set(x,h*.6,-112);u.star.position.set(x,h+4,-97)};
+ const placeMark=()=>{const u=land&&land.userData;if(!u||!u.castle)return;const t=tallView(),v=hash(LEG,77)-.5,x=(t?10:26)+v*(t?2.5:8),h=(t?21:24)*(.74+.4*(st.yr||0));u.castle.position.set(x,2.5,-100);u.castle.scale.setScalar(h/LH[SKIN]);u.halo.position.set(x,h*.6,-112);u.star.position.set(x,h+4,-97)};
+ let LEG=0,LN=LANDS[0];
+ const landAt=(i,m)=>{const a=LANDS[i],b=LANDS[i+1];if(!m||!b)return a;const q=(x,y)=>x&&y?"#"+new T.Color(x).lerp(new T.Color(y),m).getHexString():x;return{...a,g:a.g.map((x,k)=>q(x,b.g[k])),leaf:q(a.leaf,b.leaf),cap:q(a.cap,b.cap),sky:a.sky.map((x,k)=>q(x,b.sky[k]))}};
  const pathX=z=>Math.sin(z*.13)*4.2*smooth(-4,-14,z);
  function H(x,z,L){
   const r=Math.hypot(x,z),out=smooth(6.5,17,r),front=z>4?1-smooth(4,12,z)*.85:1;
-  let h=(noise(x*.13+L*9,z*.13)*2.2+noise(x*.4,z*.4+L)*.5-.6)*out*front;
-  h+=smooth(8,34,Math.abs(x-pathX(z)))*6*(z<6?1:.15)*(.55+noise(x*.07,z*.07+L)*.9)*(L===5||L===6?.45:1);
+  let h=(noise(x*.13+L*9+LEG*.83,z*.13)*2.2+noise(x*.4+LEG*1.7,z*.4+L)*.5-.6)*out*front;
+  h+=smooth(8,34,Math.abs(x-pathX(z)))*6*(z<6?1:.15)*(.55+noise(x*.07+LEG*.61,z*.07+L)*.9)*(L===5||L===6?.45:1);
   if(z<-4)h*=smooth(.8,5,Math.abs(x-pathX(z)))*.9+.1;
   return h+smooth(-20,-60,z)*4;
  }
@@ -909,20 +916,21 @@ const World=(()=>{
   if(fest.ground){const F=festKit(KIT),l=[];for(let k=0;k<16;k++){const a=hash(k,3)*6.3,r=4.9+hash(k,4)*4,x=Math.cos(a)*r,z=Math.sin(a)*r;if(z>3.5)continue;l.push(...F.egg(x,H(x,z,st.region)+.2,z,.62,["#ff9ac0","#8ad0ff","#ffe27a","#b8f0a0"][k%4],"#ffffff"))}land.add(mesh(l,true,.02))}
   land.userData.air=fest.air.map((l,k)=>{const m=mesh(l,false);m.userData.k=k;land.add(m);return m});
  }
- function buildLand(i,fe){
-  if(land)kill(land);land=new T.Group();scene.add(land);const L=LANDS[i];
+ function buildLand(i,fe,leg=0,mix=0){
+  LEG=leg;LN=landAt(i,mix);
+  if(land)kill(land);land=new T.Group();scene.add(land);const L=LN;
   const g=new T.PlaneGeometry(130,120,150,138);g.rotateX(-Math.PI/2);g.translate(0,0,-32);const p=g.attributes.position;
   for(let k=0;k<p.count;k++)p.setY(k,H(p.getX(k),p.getZ(k),i));
   g.computeVertexNormals();const nn=g.attributes.normal,col=new Float32Array(p.count*3),lo=C(L.g[0]),hi=C(L.g[1]),path=C(L.g[0]).lerp(C(SKIN==="space"?"#c8d4e4":SKIN==="luxe"?"#fff0dc":"#e8cfa0"),.6),c=new T.Color;
   for(let k=0;k<p.count;k++){const x=p.getX(k),z=p.getZ(k);c.copy(lo).lerp(hi,Math.min(1,(1-nn.getY(k))*2.2+noise(x*.22,z*.22)*.22));const d=z<-1?Math.abs(x-pathX(z)):9,q=Math.max(1-smooth(.9,2.0,d),(1-smooth(1.8,3.2,Math.hypot(x,z)))*.7);c.lerp(path,.75*q);col[k*3]=c.r;col[k*3+1]=c.g;col[k*3+2]=c.b}
   g.setAttribute("color",new T.BufferAttribute(col,3));const ter=new T.Mesh(g,paint());ter.receiveShadow=true;land.add(ter);
-  const place=(geo,n,seed,min,max,sc)=>{const m=new T.InstancedMesh(geo,paint(),n);m.castShadow=true;m.receiveShadow=true;const M=new T.Matrix4;let k=0,t=0;while(k<n&&t++<n*14){const x=(hash(t,seed)-.5)*70,z=8-hash(t,seed+7)*66,r=Math.hypot(x,z);if(r<min||r>max||Math.abs(x-pathX(z))<3.4-z*.05||(z<-14&&x>-4&&x<6-z*.13)||(z<-8&&Math.abs(x-(13-z)*.23)<5.5)||(z<-7&&z>-32&&x>-12&&x<5)||(z<-7&&z>-15&&x>0&&x<8)||(z>3&&Math.abs(x)<9))continue;let bad=false;for(const s of Object.values(SPOT))if(Math.hypot(x-s[0],z-s[1])<3)bad=true;if(bad)continue;const s=sc*(.65+hash(t,seed+3)*.8);M.compose(V(x,H(x,z,i)-.12,z),new T.Quaternion().setFromEuler(new T.Euler(0,hash(t,1)*6.3,0)),V(s,s*(.85+hash(t,9)*.4),s));m.setMatrixAt(k++,M)}m.count=k;m.frustumCulled=false;land.add(m)};
-  place(merge(TREES[L.tree](L.leaf,L.cap)),{cactus:34,palm:36,tower:30,pylon:26,coral:44,bamboo:56,crystal:46}[L.tree]||74,i+2,9,66,1);
-  place(merge([[ico(.55,0),L.g[1],[0,.2,0],[0,0,0],[1.2,.8,1]],[ico(.32,0),"#8a959b",[.5,.12,.2]]]),16,i+31,8.5,60,1);
+  const place=(geo,n,seed,min,max,sc)=>{const m=new T.InstancedMesh(geo,paint(),n);m.castShadow=true;m.receiveShadow=true;const M=new T.Matrix4;let k=0,t=0;while(k<n&&t++<n*14){const x=(hash(t,seed)-.5)*70,z=8-hash(t,seed+7)*66,r=Math.hypot(x,z);if(r<min||r>max||Math.abs(x-pathX(z))<3.4-z*.05||(z<-14&&x>-4&&x<6-z*.13)||(z<-8&&Math.abs(x-(13-z)*.23)<5.5)||(z<-7&&z>-32&&x>-12&&x<5)||(z<-7&&z>-15&&x>0&&x<8)||(z>3&&Math.abs(x)<9)||(z>1.5&&x<0&&x>-24))continue;let bad=false;for(const s of Object.values(SPOT))if(Math.hypot(x-s[0],z-s[1])<3)bad=true;if(bad)continue;const s=sc*(.65+hash(t,seed+3)*.8);M.compose(V(x,H(x,z,i)-.12,z),new T.Quaternion().setFromEuler(new T.Euler(0,hash(t,1)*6.3,0)),V(s,s*(.85+hash(t,9)*.4),s));m.setMatrixAt(k++,M)}m.count=k;m.frustumCulled=false;land.add(m)};
+  place(merge(TREES[L.tree](L.leaf,L.cap)),{cactus:34,palm:36,tower:30,pylon:26,coral:44,bamboo:56,crystal:46}[L.tree]||74,i+2+leg*13,9,66,1);
+  place(merge([[ico(.55,0),L.g[1],[0,.2,0],[0,0,0],[1.2,.8,1]],[ico(.32,0),"#8a959b",[.5,.12,.2]]]),16,i+31+leg*13,8.5,60,1);
   if(i===5||i===2){const w=new T.Mesh(new T.PlaneGeometry(70,120),new T.MeshStandardMaterial({color:C(i===5?"#2fa8cf":"#5e8c8a"),roughness:.08,metalness:.3}));w.rotation.x=-Math.PI/2;w.position.set(0,i===5?1.25:.72,-78);land.add(w)}
   /* first shelter */{const b=SCN.base[SKIN]?SCN.base[SKIN]():pavilion();b.position.set(-2.6,0,-6.1);b.rotation.y=.3;land.add(b)}
   /* far ridges with a pass in the middle */
-  land.userData.ridges=[0,1,2].map(k=>{const sh=new T.Shape(),W=170;sh.moveTo(-W,-12);for(let x=-W;x<=W;x+=5){const gap=smooth(8,46-k*4,Math.abs(x-LX));sh.lineTo(x,(3+k*4)*(.35+gap*.8)+noise(x*.07+k*7+i,3)*(8+k*4)*gap+hash(x,k)*.7*gap)}sh.lineTo(W,-12);const m=new T.Mesh(new T.ShapeGeometry(sh),new T.MeshBasicMaterial({fog:false,toneMapped:false}));m.position.set(0,0,-92-k*16);m.userData.k=k;land.add(m);return m});
+  land.userData.ridges=[0,1,2].map(k=>{const sh=new T.Shape(),W=170;sh.moveTo(-W,-12);for(let x=-W;x<=W;x+=5){const gap=smooth(8,46-k*4,Math.abs(x-LX));sh.lineTo(x,(3+k*4)*(.35+gap*.8)+noise(x*.07+k*7+i+leg*.9,3)*(8+k*4)*gap+hash(x,k)*.7*gap)}sh.lineTo(W,-12);const m=new T.Mesh(new T.ShapeGeometry(sh),new T.MeshBasicMaterial({fog:false,toneMapped:false}));m.position.set(0,0,-92-k*16);m.userData.k=k;land.add(m);return m});
   /* lanterns that light with the month's check-ins */
   const prop=campProps(KIT,hash);lamps=[];for(let k=0;k<12;k++){const z=-6-k*3.1,x=pathX(z)+(k%2?1.15:-1.15),m=mesh(prop.post);const b=new T.Mesh(prop.bulb?box(...prop.bulb):new T.SphereGeometry(.21,18,14),new T.MeshBasicMaterial({color:0x223}));b.position.y=1.47;const l=glow("#ffb84a",2.6,0);l.position.y=1.47;m.add(b,l);m.position.set(x,H(x,z,i),z);m.scale.setScalar(1.05);land.add(m);lamps.push({b,l})}
    const cs=[["#5b6780",0,0,1],["#66728c",-7,-1,.75],["#66728c",7,-1,.8],["#525e76",-3.6,2,1.25],["#525e76",3.8,2,1.1]].flatMap(([c,x,z,h])=>[[cyl(1.5,1.8,13*h,8),c,[x,6.5*h,z]],[cyl(1.95,1.6,1.1,8),c,[x,13*h,z]],[cone(2.2,5*h,8),x?"#7c3354":"#a52a48",[x,13*h+3*h,z]]]).concat([[box(16,7,3),"#5b6780",[0,3.5,0]]]);
@@ -938,7 +946,7 @@ const World=(()=>{
   wg.setAttribute("position",new T.BufferAttribute(wp,3));wx=new T.Points(wg,new T.PointsMaterial({color:C(W[0]),size:W[1],map:glowTex,transparent:true,depthWrite:false,opacity:.9,blending:L.wx==="fly"||L.wx==="ash"?T.AdditiveBlending:T.NormalBlending}));wx.frustumCulled=false;wx.userData={vy:W[3],vx:W[4]};scene.add(wx);
  }
  function light(){
-  const L=LANDS[st.region],h=st.hour,el=Math.sin((h-6)/12*Math.PI),day=smooth(-.12,.4,el),dusk=Math.exp(-(((el-.05)/.24)**2)),storm=st.storm?1:0;
+  const L=LN,h=st.hour,el=Math.sin((h-6)/12*Math.PI),day=smooth(-.12,.4,el),dusk=Math.exp(-(((el-.05)/.24)**2)),storm=st.storm?1:0;
   const top=C("#0b1c3a").lerp(C(L.sky[0]),day),hor=C("#25456b").lerp(C(L.sky[1]),day);top.lerp(C("#5a63a8"),dusk*.5);hor.lerp(C("#ffb27a"),dusk*.8);
   if(storm){const gr=C("#6f8490").multiplyScalar(.35+day*.65);top.lerp(gr,.45);hor.lerp(gr,.35)}
   sky.material.uniforms.a.value=top;sky.material.uniforms.b.value=hor;sky.material.uniforms.n.value=(1-day)*(storm?.2:1);
@@ -952,23 +960,55 @@ const World=(()=>{
  function set(n){
   if(!R)return;
   const old=st;st=n;
-  if(old.region!==n.region||old.fest!==n.fest)buildLand(n.region,n.fest);
+  if(old.region!==n.region||old.fest!==n.fest||old.leg!==n.leg)buildLand(n.region,n.fest,n.leg,n.mix);
   setBoss(n.boss,n.slain);
   light();
   lamps.forEach((o,i)=>{const on=i<Math.floor(n.lanterns*12+1e-6);o.b.material.color.copy(on?C("#ffd27a"):C("#26343c"));o.l.material.opacity=on?.12+.7*(st.dark??1):0});
   baskets.children.forEach((b,i)=>b.visible=n.sup.food>i*20);pond.scale.setScalar(.22+.78*n.sup.water/100);
   const bk=[...n.builds].join();if(S0.bk!==bk){S0.bk=bk;S0.b&&kill(S0.b);S0.b=new T.Group();for(const b of n.builds)if(BUILD[b]){const o=(SCN.B[SKIN]?.[b]||BUILD[b])(),[x,z,r]=SPOT[b];o.position.set(x,0,z);o.rotation.y=r;S0.b.add(o)}camp.add(S0.b)}
-  const mk=JSON.stringify(n.members)+(innerWidth/innerHeight<.8);if(S0.mk!==mk){S0.mk=mk;const jump=Object.fromEntries(avs.map(a=>[a.userData.uid,a.userData.jump]));avs.forEach(kill);tags.innerHTML="";
+  const mk=JSON.stringify(n.members)+(innerWidth/innerHeight<.8);if(S0.mk!==mk){S0.mk=mk;const was=Object.fromEntries(avs.map(a=>[a.userData.uid,a]));avs.forEach(kill);tags.innerHTML="";
    const c=n.members.length,tall=innerWidth/innerHeight<.8;avs=n.members.map((m,i)=>{const a=avatar(m),slot=i===0?0:(i%2?-1:1)*Math.ceil(i/2),sp=Math.min(tall?.6:.78,(tall?3.4:4.4)/Math.max(1,c)),an=slot*sp,r=i===0?2.5:(tall?2.6:2.9)+(c>7&&i%2?.9:0);
     if(i===0)a.position.set(c>1?(tall?.95:1.2):0,0,tall?3.5:2.7);else a.position.set(Math.sin(an+(c%2?0:sp*-.5)*.0)*(r+.5),0,-Math.cos(an)*r*.72-.15);
-    a.rotation.y=i===0?-.25:-a.position.x*.16;a.userData.jump=jump[m.id]||0;scene.add(a);
+    a.rotation.y=i===0?-.25:-a.position.x*.16;{const u=a.userData,o=was[m.id];u.home=a.position.clone();u.ry=a.rotation.y;u.route=[];if(o){const q=o.userData;u.jump=q.jump;u.ph=q.ph;if(!calm){a.position.copy(o.position);a.rotation.y=o.rotation.y;u.walk=q.walk;u.run=q.run;u.rest=q.rest;u.away=q.away;u.route=q.route.length?q.route:a.position.distanceTo(u.home)>.15&&!q.away?[u.home]:[];if(q.sled&&still(u.cond))sled(a)}}}scene.add(a);
     const t=document.createElement("button");t.className="tag"+(i===0?" me":"");t.dataset.a="who";t.dataset.v=m.id;t.textContent=m.name;tags.append(t);a.userData.tag=t;return a})}
  }
  function burst(pos,n=60,cols=["#ffb03a","#ff6a2a","#fff0b0"]){if(!R)return;if(calm)n/=4;const p=sparks.geometry.attributes.position,c=sparks.geometry.attributes.color,u=sparks.userData;for(let k=0;k<n;k++){const i=u.i=(u.i+1)%u.v.length,a=Math.random()*6.3,s=1+Math.random()*3.4,q=C(cols[k%cols.length]);p.setXYZ(i,pos.x,pos.y,pos.z);c.setXYZ(i,q.r,q.g,q.b);u.v[i]={life:1+Math.random(),x:Math.cos(a)*s*.6,y:2.4+Math.random()*4,z:Math.sin(a)*s*.6}}c.needsUpdate=true}
  /* silent fireworks above the ridge */
  function sky1(cols){const p=sparks.geometry.attributes.position,c=sparks.geometry.attributes.color,u=sparks.userData,x=(Math.random()-.5)*(tallView()?9:22),y=9+Math.random()*3.5,z=-20-Math.random()*6,q=C(cols[Math.random()*cols.length|0]);for(let k=0;k<44;k++){const i=u.i=(u.i+1)%u.v.length,a=Math.random()*6.283,b=Math.acos(2*Math.random()-1),s=3.6;p.setXYZ(i,x,y,z);c.setXYZ(i,q.r,q.g,q.b);u.v[i]={life:.9+Math.random()*.5,x:Math.sin(b)*Math.cos(a)*s,y:Math.cos(b)*s+1.6,z:Math.sin(b)*Math.sin(a)*s}}c.needsUpdate=true}
+ /* ---------- walking ---------- */
+ const still=c=>c==="frozen"||c==="resting",BLOCK=[[0,0,1.25],[-3.9,3.2,1.75],[3.2,-3.5,1.1]],STROLL=[[-1.9,1.3],[2.0,1.6],[3.4,.9],[3.3,-1.7],[-3.4,-1.9],[.3,-4.3],[1.1,-6.3],[-2.9,-3.6]];
+ let arriving=null,pan=0,stroll=4;
+ /* anyone frozen or resting rides along on a sled */
+ function sled(a){const g=mesh([[box(1.5,.1,1.9),"#a8703e",[0,.22,0]],[box(1.52,.06,.3),"#8a5630",[0,.28,.55]],[box(1.52,.06,.3),"#8a5630",[0,.28,-.55]],...[-1,1].flatMap(s=>[[box(.09,.1,2.1),"#c8303e",[.6*s,.06,0]],[cyl(.045,.045,.5,10),"#c8303e",[.6*s,.24,1.1],[.5,0,0]]])]);a.add(g);a.userData.sled=g}
+ function walkers(dt){
+  for(const a of avs){const u=a.userData,p=a.position,to=u.route[0];
+   if(!to){u.walk=Math.max(0,(u.walk||0)-dt*5);u.tm=0;if(u.sled){kill(u.sled);u.sled=null}u.run=0;
+    const f=u.away?(u.face??0):u.ry;a.rotation.y+=Math.atan2(Math.sin(f-a.rotation.y),Math.cos(f-a.rotation.y))*Math.min(1,dt*5);
+    if(u.away&&(u.rest-=dt)<0){const n=!u.visit&&Math.random()<.35&&spotFor(a);if(n)go(a,n,4+Math.random()*4);else{u.away=0;u.visit=0;u.route=[u.home]}}continue}
+   let dx=to.x-p.x,dz=to.z-p.z,d=Math.hypot(dx,dz);u.tm=(u.tm||0)+dt;
+   if(d<(u.route.length>1?.45:.1)){if(u.route.length===1){p.x=to.x;p.z=to.z}u.route.shift();if(!u.route.length&&u.visit)u.jump=1.4;continue}
+   dx/=d;dz/=d;
+   if(u.tm<(u.run?6:9)){const near=(x,z,r)=>{const qx=p.x-x,qz=p.z-z,m=Math.hypot(qx,qz)||.01,k=r+.5-m;if(k<=0||Math.hypot(to.x-x,to.z-z)<r&&d<1)return;const w=Math.min(1.4,k/.5),s=(-qz*dx+qx*dz)>=0?1:-1;dx+=qx/m*w*.9-qz/m*s*w*.8;dz+=qz/m*w*.9+qx/m*s*w*.8};BLOCK.forEach(b=>near(...b));if(!u.run)avs.forEach(o=>o!==a&&near(o.position.x,o.position.z,.75))}
+   const m=Math.hypot(dx,dz)||1,v=Math.min(d/Math.max(dt,.001),u.run?4.1:u.cond==="weary"?.75:u.cond==="radiant"?1.55:1.2);
+   p.x+=dx/m*v*dt;p.z+=dz/m*v*dt;p.y=H(p.x,p.z,st.region);
+   u.walk=still(u.cond)?0:Math.min(1,(u.walk||0)+dt*5);const f=Math.atan2(dx,dz);a.rotation.y+=Math.atan2(Math.sin(f-a.rotation.y),Math.cos(f-a.rotation.y))*Math.min(1,dt*8);
+  }
+  if(arriving){pan+=(Math.max(-13,Math.min(0,avs[0].position.x+1.5))-pan)*(1-Math.exp(-dt*4));if(avs.every(a=>!a.userData.route.length)){const f=arriving;arriving=null;avs.forEach(a=>a.userData.jump=still(a.userData.cond)?0:1.4);f()}}
+  else{pan+=(0-pan)*(1-Math.exp(-dt*3));
+   if((stroll-=dt)<0){stroll=2.5+Math.random()*4.5;const c=avs.filter((a,i)=>!still(a.userData.cond)&&!a.userData.route.length&&!a.userData.away&&!(a.userData.jump>0)&&(i||Math.random()<.35)&&!(i===0&&focusT));if(c.length&&avs.filter(a=>a.userData.away).length<Math.max(1,Math.min(3,avs.length/2|0))){const a=c[Math.random()*c.length|0],n=spotFor(a);if(n)go(a,n,3+Math.random()*5)}}}
+ }
+ const spotFor=a=>{const l=STROLL.filter(([x,z])=>avs.every(o=>o===a||Math.hypot(o.position.x-x,o.position.z-z)>1.25&&Math.hypot(o.userData.home.x-x,o.userData.home.z-z)>1.1&&!o.userData.route.some(r=>Math.hypot(r.x-x,r.z-z)<1.1))&&Math.hypot(a.position.x-x,a.position.z-z)>.8);if(!l.length)return null;const q=l[Math.random()*l.length|0];return V(q[0],0,q[1])};
+ const go=(a,to,rest)=>{const u=a.userData;u.away=1;u.rest=rest;u.tm=0;u.face=to.z>1?(Math.random()-.5)*1.1:Math.atan2(-to.x,2.5-to.z);u.route=[to]};
+ /* friends nearby come over to celebrate */
+ function gather(a){if(calm||arriving)return;const c=a.position;avs.filter(o=>o!==a&&!still(o.userData.cond)).sort((p,q)=>p.position.distanceTo(c)-q.position.distanceTo(c)).slice(0,3).forEach((o,i)=>{const an=[-1.25,1.25,Math.PI][i],to=V(c.x+Math.sin(an)*1.65,0,c.z+Math.cos(an)*1.5);if(Math.hypot(to.x,to.z)<1.6)return;go(o,to,3.5+i*.6);o.userData.visit=1;o.userData.face=Math.atan2(c.x-to.x,c.z-to.z+1.2)})}
+ /* the weekly walk: everybody comes in along the road, leader first */
+ function arrive(){if(!R||calm||!avs.length)return Promise.resolve();return new Promise(done=>{
+  avs.forEach((a,i)=>{const u=a.userData,h=u.home,z=5.9+(i%2?.55:-.1),l=h.x<0;u.away=u.visit=0;u.tm=0;u.run=1;u.jump=0;a.position.set(-15.5-Math.ceil(i/2)*1.25-(i%2?.35:0),0,z);a.position.y=H(a.position.x,z,st.region);a.rotation.y=Math.PI/2;if(still(u.cond)&&!u.sled)sled(a);
+   u.route=i===0?[V(-1,0,z),h]:l?[V(-2.0,0,5.6),V(-1.75,0,3.0),V(-2.05,0,.5),h]:[V(1.2,0,5.5),V(2.0,0,3.4),V(2.2,0,.5),h]});
+  pan=-13;let end=0;const f=()=>{if(!end){end=1;done()}};arriving=f;setTimeout(()=>{if(arriving===f)hurry();f()},10500)})}
+ function hurry(){if(!arriving)return;avs.forEach(a=>{const u=a.userData;u.route=[];a.position.copy(u.home);a.rotation.y=u.ry;u.walk=0});pan=0}
  const find=id=>avs.find(a=>a.userData.uid===id);
- function cheer(id,cols){const a=find(id);if(!a)return;a.userData.jump=1.4;burst(a.position.clone().setY(1.6),90,cols);burst(V(0,.8,0),60)}
+ function cheer(id,cols){const a=find(id);if(!a)return;a.userData.jump=1.4;gather(a);burst(a.position.clone().setY(1.6),90,cols);burst(V(0,.8,0),60)}
  let last=0,pt=0,pn=0,pr0=0,tick=0;
  /* if frames run slow for a while, draw fewer pixels; if they run fast again, sharpen back up */
  function pace(now){if((++tick&1)===0||calm)R.shadowMap.needsUpdate=true;if(pt&&now-pt<250){pr0+=now-pt;if(++pn>=70){const a=pr0/pn,p=R.getPixelRatio();if(a>24&&p>1)setPR(Math.max(1,p-.25));else if(a<17.5&&p<PRMAX&&!slow)setPR(Math.min(PRMAX,p+.25));pn=pr0=0}}else pn=pr0=0;pt=now}
@@ -976,13 +1016,13 @@ const World=(()=>{
  function loop(){
   if(!running||!st.members)return void(running&&setTimeout(loop,120));
   requestAnimationFrame(loop);const now=performance.now();if(st.covered&&now-last<120)return;last=now;
-  const dt=Math.min(.05,clock.getDelta()),t=clock.elapsedTime;
+  const raw=clock.getDelta(),dt=Math.min(.05,raw),t=clock.elapsedTime;
   const ez=k=>1-Math.exp(-dt*60*k);yaw+=(yawT-yaw)*ez(.07);focus+=(focusT-focus)*ez(.05);pace(now);
-  const tall=innerWidth/innerHeight<.8,D=(tall?18.6:13.4)-focus*(tall?7.5:4.6),yy=yaw+(calm?0:Math.sin(t*.12)*.05),me=avs[0]?avs[0].position:V(0,0,0);
-  const tx=me.x*focus,tz=-1.2*(1-focus)+me.z*focus,ty=(tall?2.9:2.35)*(1-focus)+(tall?.1:.9)*focus;
+  const tall=innerWidth/innerHeight<.8,D=(tall?18.6:13.4)-focus*(tall?7.5:4.6)-pan/13*2*(1-focus),yy=yaw+(calm?0:Math.sin(t*.12)*.05),me=avs[0]?avs[0].position:V(0,0,0);
+  const tx=me.x*focus+pan*(1-focus),tz=-1.2*(1-focus)+me.z*focus-pan/13*(tall?3:5.2)*(1-focus),ty=(tall?2.9:2.35)*(1-focus)+(tall?.1:.9)*focus;
   cam.position.set(tx+Math.sin(yy)*D,4.7-focus*1.9,tz+Math.cos(yy)*D);if(shake>0){shake-=dt;cam.position.x+=(Math.random()-.5)*shake*.25;cam.position.y+=(Math.random()-.5)*shake*.25}
   cam.lookAt(tx,ty,tz);
-  avs.forEach(a=>pose(a,calm?0:t));animBoss(calm?0:t,dt);
+  if(!calm)walkers(Math.min(.14,raw));avs.forEach(a=>pose(a,calm?0:t));animBoss(calm?0:t,dt);
   const fp=.25+st.sup.fire/100*1.05;flames.forEach(f=>{if(f.userData.core){f.scale.set(fp,fp*(1+Math.sin(t*13)*.12),fp);f.position.y=.35+fp*.55;f.visible=st.sup.fire>4;return}const k=(t*.75+f.userData.k/9)%1;f.position.set(Math.sin(f.userData.k*2.4+t*2)*.22*fp,.35+k*2*fp,Math.cos(f.userData.k*1.7)*.2*fp);f.scale.setScalar((1.6-k*1.25)*fp);f.material.opacity=(1-k)*(.16+.62*st.dark)*(st.sup.fire>4?1:.12)});
   fireLight.intensity=(st.sup.fire>4?1:.1)*(.7+fp*1.35)*(.02+st.dark*.95)*(1+Math.sin(t*11)*.07+Math.sin(t*17.3)*.05);
   if(Math.random()<fp*.12&&!calm)burst(V((Math.random()-.5)*.4,.9*fp,0),1);
@@ -993,9 +1033,9 @@ const World=(()=>{
   if(fest&&fest.fire&&!calm&&(festT-=dt)<0){festT=1.1+Math.random()*1.6;sky1(fest.fire)}
   isles.forEach((m,i)=>m.position.y=m.userData.y+Math.sin(t*.35+i*2)*.7);rune.rotation.y=t*.06;rune.material.opacity=(.1+.75*(st.unity||0))*(.85+Math.sin(t*1.8)*.15);land.userData.star.material.opacity=.45+st.lanterns*.4+Math.sin(t*1.5)*.12;
   R.render(scene,cam);
-  const w=innerWidth,hh=innerHeight,o=side&&w>=900?side/2:0;avs.forEach(a=>{const v=a.position.clone().setY(2.72+(a.userData.cond==="frozen"?.2:0)).project(cam),e=a.userData.tag;e.style.transform=`translate(${(v.x+1)/2*w}px,${(1-v.y)/2*hh}px) translate(-50%,-100%)`});
+  const w=innerWidth,hh=innerHeight,o=side&&w>=900?side/2:0;avs.forEach(a=>{const v=a.position.clone().setY(a.position.y+2.72+(a.userData.cond==="frozen"?.2:0)).project(cam),e=a.userData.tag;e.style.transform=`translate(${(v.x+1)/2*w}px,${(1-v.y)/2*hh}px) translate(-50%,-100%)`});
  }
- return {bossPic,reskin,strike,slay,turntable,init,set,cheer,burst,portrait,focus:v=>focusT=v,shake:v=>shake=v,side:v=>{side=v;size()},V,find};
+ return {arrive,hurry,bossPic,reskin,strike,slay,turntable,init,set,cheer,burst,portrait,focus:v=>focusT=v,shake:v=>shake=v,side:v=>{side=v;size()},V,find};
 })();
 
 /* ===== GAME RULES: everything is worked out from real check-ins ===== */
@@ -1392,9 +1432,17 @@ function refresh(s,live){
  G=compute({group:D.group,members:D.members,goals:D.goals,entries:D.entries,now:NOW(),me:S.uid});
  stage();hud();if(panel)drawPanel();
 }
+const legNo=()=>Math.max(0,Math.round((weekStart(NOW())-weekStart(OPEN))/(7*DAY)));
+/* the first time you open the game each week, watch the crew walk in. Tap to skip */
+async function travel(){
+ if(!World||calmUI||GOQ||G.season!=="on"||!G.goalsOf(S.uid).length)return;const k=`r27walk-${code}`,id=`${legNo()}-${G.region}`,was=String(ls.get(k,""));if(was===id)return;ls.set(k,id);
+ const L=LANDS[G.region],newLand=was.split("-")[1]!==String(G.region),el=document.createElement("div");el.className="trip";el.innerHTML=`<b>${newLand?`Arriving at ${L.n}`:`Week ${legNo()+1}`}</b><span>${newLand?`Week ${legNo()+1} on the ${W.road}`:`Further along the ${W.road} through ${L.n}`}</span>`;document.body.append(el);document.body.classList.add("walkin");
+ const skip=()=>World.hurry();addEventListener("pointerdown",skip,{once:true});try{await World.arrive()}catch(e){console.error(e)}removeEventListener("pointerdown",skip);document.body.classList.remove("walkin");el.classList.add("off");setTimeout(()=>el.remove(),700)}
 function stage(){
  if(!World)return;const h=new Date(NOW()),T=G.trial,P=G.push,big=P&&G.season==="on"&&(P.state==="build"||P.state==="fight");
- World.set({region:G.region,fest:festNow(),hour:h.getHours()+h.getMinutes()/60,members:[S.uid,...G.ids.filter(u=>u!==S.uid)].slice(0,12).map(look),builds:new Set(Object.keys(BUILDS).filter(b=>G.build[b].at)),sup:G.sup,unity:G.uniNow.part,slain:G.trialWon&&(T.mini||T.boss),boss:T.mini&&!G.trialWon?{kind:T.kind,color:T.color,name:T.n,near:1}:big?{kind:P.kind,color:P.color,name:P.n,big:1,near:P.state==="fight"?1:clamp((NOW()-P.wk[0])/(P.bossW-P.wk[0]),0,1)*.75}:null,lanterns:clamp(G.pass.have/G.pass.need,0,1),storm:G.season==="on"&&!G.trialWon&&dayNo(G.trial.w,NOW())>=4,covered:!!panel&&innerWidth<900});
+ /* which leg of the year we're on: the backdrop shifts weekly and leans toward next month */
+ const on=G.season==="on",w0=weekStart(NOW()),m0=new Date(new Date(NOW()).getFullYear(),new Date(NOW()).getMonth(),1).getTime(),leg=on?legNo():0;
+ World.set({leg,yr:on?clamp(leg/52,0,1):G.season==="after"?1:0,mix:on?clamp((new Date(Math.max(w0,m0)).getDate()-1)/30,0,1)*.5:0,region:G.region,fest:festNow(),hour:h.getHours()+h.getMinutes()/60,members:[S.uid,...G.ids.filter(u=>u!==S.uid)].slice(0,12).map(look),builds:new Set(Object.keys(BUILDS).filter(b=>G.build[b].at)),sup:G.sup,unity:G.uniNow.part,slain:G.trialWon&&(T.mini||T.boss),boss:T.mini&&!G.trialWon?{kind:T.kind,color:T.color,name:T.n,near:1}:big?{kind:P.kind,color:P.color,name:P.n,big:1,near:P.state==="fight"?1:clamp((NOW()-P.wk[0])/(P.bossW-P.wk[0]),0,1)*.75}:null,lanterns:clamp(G.pass.have/G.pass.need,0,1),storm:G.season==="on"&&!G.trialWon&&dayNo(G.trial.w,NOW())>=4,covered:!!panel&&innerWidth<900});
 }
 function hud(){
  const u=S.uid,sp=G.earned(u),l=G.level(u),L=LANDS[G.region],unread=inboxOf().filter(e=>e.at>(mem(u).readAt||0)).length+G.rewards.length,t=G.trial,due=G.goalsOf(u).some(g=>G.pct(g)<100&&!G.logs.some(x=>x.uid===u&&x.g===g.id&&mid(x.at)===mid(NOW())));
@@ -1692,7 +1740,7 @@ const ACT={
  about:b=>aboutForm(b.dataset.v||S.uid),note:b=>noteForm(b.dataset.v,b.dataset.k),goseason:()=>{shut();if(panel!=="season")tab("season")},
  prize:b=>{const E=EVENTS.find(e=>e.id===b.dataset.v);over(head(`Crew prize: ${E.n}`)+`<form data-f="prize" data-ev="${E.id}" class="gap"><p class="m">Something real you'll all do or get if the crew goal is met. Everyone sees it.</p><label>The prize<input id="pz" name="text" maxlength="120" placeholder="Pizza night at our place" value="${esc(G.prize(E.id))}"></label><button class="go">Save</button></form>`)},
  update:()=>{const q=new URLSearchParams(location.search);q.set("v",Date.now());location.replace(location.pathname+"?"+q)},
- holiday:()=>{const l=[...G.events.filter(x=>x.state==="soon").map(x=>x.day),...(G.event?[G.event.day]:[]),...G.bdays.map(x=>x.at)].filter(t=>t>mid(NOW())&&t<addDays(CLOSE,1)).sort((a,b)=>a-b)[0];if(!l)return toast("That's the whole year. Tap Restart to go again");shut();S.skip(dayNo(NOW(),l));snd.pick();setTimeout(dayCard,500)},
+ holiday:()=>{const l=[...G.events.filter(x=>x.state==="soon").map(x=>x.day),...(G.event?[G.event.day]:[]),...G.bdays.map(x=>x.at)].filter(t=>t>mid(NOW())&&t<addDays(CLOSE,1)).sort((a,b)=>a-b)[0];if(!l)return toast("That's the whole year. Tap Restart to go again");shut();S.skip(dayNo(NOW(),l));snd.pick();setTimeout(()=>travel().then(dayCard),500)},
  dress:()=>dress(),rest:async()=>{const r=[...(mem(S.uid).rests||[])],n=NOW();if(G.resting(S.uid))r.forEach(x=>{if(x.to>n)x.to=n});else r.push({from:n,to:n+7*DAY});await quick(S.saveMember(code,{rests:r}));toast(G.resting(S.uid)?"Rest well. Nothing is lost":"Welcome back")},
  letter:async()=>{const m=mem(S.uid);if(m.sealed&&NOW()<CLOSE)return toast(`It opens December 31, ${YEAR}`);if(m.sealed)return over(head("Dear December me")+`<p style="white-space:pre-wrap;font-size:18px">${esc(await S.letter(code,undefined,m.from||[]))}</p>`);over(head("Dear December me")+`<form data-f="letter" class="gap"><textarea id="lt" name="t" rows="8" maxlength="3000" required aria-label="Letter"></textarea><button class="go">Seal it</button></form>`)},
  ics:()=>DEMO?toast("Calendar reminders work on your live site"):calendar(),
@@ -1711,7 +1759,7 @@ const ACT={
  sendst:async()=>{const text=$("#stt").value;if(DEMO)return toast("Sharing works on your live site");try{navigator.share?await navigator.share({text}):(await navigator.clipboard.writeText(text),toast("Copied. Paste it in your group chat"))}catch{}},
  rebuild:async b=>{const c=b.dataset.v,k=Safe.last(c);if(!k)return;try{await S.createGroup(c,{...k.group,createdBy:S.uid})}catch(e){console.error(e);return toast("Only the host can rebuild a crew")}enter(c)},
  mute:()=>{mute=!mute;ls.set("r27mute",mute);drawPanel()},leave:()=>gate(),open:b=>enter(b.dataset.v),
- skip:b=>{S.skip(+b.dataset.v);snd.pick();toast(new Date(NOW()).toLocaleDateString(undefined,{month:"long",day:"numeric"})+": your crew kept going. Did you?")},skin:async()=>{const a=Object.keys(SKINS),n=a[(a.indexOf(SKIN)+1)%a.length];await S.updateGroup(code,{theme:n});snd.win();toast(SKINS[n].name)},reset:()=>{S.reset();enter("TRAIL7")}
+ skip:b=>{S.skip(+b.dataset.v);snd.pick();setTimeout(travel,400);toast(new Date(NOW()).toLocaleDateString(undefined,{month:"long",day:"numeric"})+": your crew kept going. Did you?")},skin:async()=>{const a=Object.keys(SKINS),n=a[(a.indexOf(SKIN)+1)%a.length];await S.updateGroup(code,{theme:n});snd.win();toast(SKINS[n].name)},reset:()=>{S.reset();ls.set("r27walk-TRAIL7","");enter("TRAIL7")}
 };
 /* join an old guest character to this one; if this one is brand new, it takes over the old looks too */
 const attach=(m,o,u)=>{const from=[...new Set([...(m?.from||[]),...(o.from||[]),u])],fresh=!m||!lastRaw||!lastRaw.entries.some(e=>e.uid===S.uid);const{g,gone,from:_,...look}=o;return fresh?{...look,...(m?{joinedAt:m.joinedAt}:{}),from}:{from}};
@@ -1756,6 +1804,7 @@ let isBlocked=false;function blocked(e){if(isBlocked)return;isBlocked=true;gate(
 function start(){$("#gate").className="";show(true);ready=true;isBlocked=false;stopWatch&&stopWatch();healed=false;synced=false;lastRaw=null;unsaved=false;const c=code;stopWatch=S.watch(code,(s,live)=>{if(code!==c)return;refresh(s,live);if(!helloed&&G&&live){helloed=true;hello()}})}
 let hostOK=false;
 async function hello(){
+ await travel();if(!ready)return;
  hostOK=HOSTQ||D.group.createdBy===S.uid||await S.canHost().catch(()=>false);if(!ready)return;loadCrews().then(()=>ready&&hud());
  if(!G.goalsOf(S.uid).length)return goalForm();
  if(GOQ){GOQ=false;return checkIn()}
