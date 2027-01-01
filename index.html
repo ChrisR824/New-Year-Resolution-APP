@@ -76,6 +76,8 @@ input,select,textarea{width:100%;background:#0a1c21;border:1.5px solid var(--lin
 #hud,#dock,#demo{transition:opacity .5s}.walkin :is(#hud,#dock,#demo){opacity:0;pointer-events:none}
 .trip b{font-family:"Grenze Gotisch",Georgia,serif}[data-skin=space] .trip b{font-family:"Chakra Petch",sans-serif}[data-skin=luxe] .trip b{font-family:"Limelight",Georgia,serif;font-weight:400}[data-skin=anime] .trip b{font-family:"Mochiy Pop One",sans-serif;font-weight:400}
 
+.lv.wide{width:100%;height:9px;margin-top:3px}.dayr{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #ffffff1c}.dayx{display:grid;justify-items:end;gap:5px}.crewr .s{white-space:normal}.crewr svg{color:var(--gold)}
+
 </style>
 </head>
 <body>
@@ -1249,6 +1251,142 @@ const LVPICK={3:"hat",4:"back",5:"hand",6:"pet",7:"outfit",8:"hat",9:"back",10:"
 /* crew legends: unlocked by weeks in which everyone keeps up with their own plan */
 const LEGENDS=[["Auras of power","aura",1,["petals","embers","runes"]],["Weapons of legend","hand",3,["scepter","sunblade","tempest"]],["Crowns of the realm","hat",6,["crystal","horned","phoenix"]],["Mythic raiment","outfit",10,["aurora","dragon","storm"]],["Wings of legend","back",16,["seraph","dwings","flutter"]],["Mythic companions","pet",24,["unicorn","wyvern","firebird"]]];
 
+/* ===== FITNESS CREWS: points are worked out here, from a person's own private days =====
+   Rules for future edits: a finished week is never rescored. If a number below changes, apply it only to weeks from a set date on. */
+const isFit=g=>g?.track==="fit";
+const FTYPES=["walk","run","bike","strength","swim","hike","yoga","class","sport","other"];
+const FSRC={garmin:"Garmin",ultrahuman:"Ultrahuman",apple:"Apple",manual:"By hand"};
+const dateMs=k=>{const[y,m,d]=k.split("-").map(Number);return new Date(y,m-1,d).getTime()};
+const cardioBpm=by=>Math.ceil((220-(YEAR-by))*.65);
+/* a day can be added or fixed until the end of the third day after it */
+const dayOpen=(k,now)=>{const d=dateMs(k);return d<=mid(now)&&now<addDays(d,4)};
+const weekLocked=(w,now)=>now>=addDays(w,10);
+const quarterOf=w=>{const t=new Date(addDays(w,3));return t.getFullYear()+"-Q"+(Math.floor(t.getMonth()/3)+1)};
+const weekDays=(days,w)=>[0,1,2,3,4,5,6].map(i=>days[keyOf(addDays(w,i))]).filter(Boolean);
+/* one steps challenge three weeks out of four, cardio on the fourth */
+const CHALLENGES=[
+ {n:"Steady feet",d:"Get 8,000 steps on 4 days",u:"days",need:4,f:a=>a.filter(x=>x.steps>=8000).length},
+ {n:"Fifty thousand",d:"Walk 50,000 steps this week",u:"steps",need:50000,f:a=>a.reduce((s,x)=>s+x.steps,0)},
+ {n:"Ten by three",d:"Get 10,000 steps on 3 days",u:"days",need:3,f:a=>a.filter(x=>x.steps>=10000).length},
+ {n:"Heart work",d:"Get 90 cardio minutes this week",u:"minutes",need:90,f:a=>a.reduce((s,x)=>s+x.cardioMinutes,0)},
+ {n:"Five strong",d:"Get 8,000 steps on 5 days",u:"days",need:5,f:a=>a.filter(x=>x.steps>=8000).length},
+ {n:"The big one",d:"Get 15,000 steps in a single day",u:"days",need:1,f:a=>a.filter(x=>x.steps>=15000).length},
+ {n:"Sixty thousand",d:"Walk 60,000 steps this week",u:"steps",need:60000,f:a=>a.reduce((s,x)=>s+x.steps,0)},
+ {n:"Three beats",d:"Get 30 cardio minutes on 3 days",u:"days",need:3,f:a=>a.filter(x=>x.cardioMinutes>=30).length}];
+const challengeFor=w=>CHALLENGES[(Math.round((w-weekStart(OPEN))/(7*DAY))%8+8)%8];
+/* the first full Monday week after joining; that week and the next set the baseline */
+const baseFrom=joined=>{const w=weekStart(joined);return mid(joined)===w?w:addDays(w,7)};
+
+/* one person's week. days: {date: summary}, offs: set of week starts taken off */
+function fitWeek(days,w,joined,offs){
+ const a=weekDays(days,w).filter(x=>dateMs(x.date)>=mid(joined)),n=(f)=>a.filter(f).length,avg=(l,f)=>l.length?l.reduce((s,x)=>s+f(x),0)/l.length:0;
+ const work=n(x=>x.workout),stepPts=a.map(x=>x.steps>=15000?4:x.steps>=8000?2:0),card=n(x=>x.cardioMinutes>=30);
+ const r={days:a.length,work,card,cons:Math.min(4,work)*10,steps:Math.min(20,stepPts.reduce((s,x)=>s+x,0)),big:n(x=>x.steps>=15000),mid8:n(x=>x.steps>=8000),cardio:Math.min(4,card)*5,cardioMin:a.reduce((s,x)=>s+x.cardioMinutes,0),imp:0,base:false,why:""};
+ const b0=baseFrom(joined);
+ if(w<addDays(b0,14)){r.base=true;r.imp=a.length?20:0;r.why=a.length?"Setting your baseline, so this is full":"Log a day to get these while your baseline is set"}
+ else{
+  /* weekly totals, so logging a rest day can never lower anything */
+  const sum=(l,f)=>l.reduce((t,x)=>t+f(x),0),past=[];for(let i=1;i<=4;i++){const p=addDays(w,-7*i);if(p<b0||offs.has(p))continue;const d=weekDays(days,p);if(d.length)past.push(d)}
+  if(!past.length){r.imp=a.length?20:0;r.why="No recent weeks to compare with, so this is full"}
+  else{
+   const sO=sum(past,d=>sum(d,x=>x.steps))/past.length,mO=sum(past,d=>sum(d,x=>x.minutes))/past.length,sN=sum(a,x=>x.steps),mN=sum(a,x=>x.minutes),hrN=a.filter(x=>x.restingHr),hrO=past.flat().filter(x=>x.restingHr);
+   /* holding within 5% of your own average counts */
+   const act=(sO>0?sN>=sO*.95:sN>0)||(mO>0?mN>=mO*.95:mN>0),hr=hrN.length&&hrO.length,go=[sO>0?`${Math.ceil((sO*.95-sN)/100)*100} more steps`:"",mO>0?`${Math.ceil(mO*.95-mN)} more workout minutes`:""].filter(Boolean).join(" or ");
+   const t=act?"Steps or workout minutes match your 4-week average":go?`${go.replace(/\d{4,}/g,n=>(+n).toLocaleString())} to match your average`:"Move a little to match your average";
+   if(!hr){r.imp=act?20:0;r.why=t+". No resting heart rate to compare, so this counts for all 20"}
+   else{const ok=avg(hrN,x=>x.restingHr)<=avg(hrO,x=>x.restingHr)+1;r.imp=(ok?10:0)+(act?10:0);r.why=(ok?"Resting heart rate steady or down":"Resting heart rate is up a little")+". "+t}
+  }}
+ r.total=r.cons+r.steps+r.cardio+r.imp;
+ const C=challengeFor(w),have=C.f(a);r.ch={...C,have,done:have>=C.need};return r;
+}
+/* achievements keep their names and gear; only what earns them is different here */
+const FACH=[["first","First steps","Log your first day","hat",G=>[G.my.n,1]],["ten","Finding a rhythm","Log 10 days","back",G=>[G.my.n,10]],["story","Storyteller","10 days with 15,000 steps","hand",G=>[G.my.big,10]],["streak4","Trailblazer","4-week streak","outfit",(G,u)=>[G.streak(u),4]],["friend","Kindred spirit","Send 15 messages","pet",(G,u)=>[G.all.filter(e=>e.uid===u&&e.t==="msg").length,15]],["medic","Healer","20 days with 30 cardio minutes","hand",G=>[G.my.card,20]],["fifty","Seasoned hero","Log 50 days","outfit",G=>[G.my.n,50]],["build","Master builder","Give 300 sparks to camp","back",(G,u)=>[G.all.reduce((s,e)=>s+(e.uid===u&&e.t==="build"?+e.n||0:0),0),300]],["half","Halfway hero","80 points in one week","hat",(G,u)=>[G.bestWeek(u),80]],["streak12","Ironwill","12-week streak","pet",(G,u)=>[G.streak(u),12]],["hundred","Champion","100 workout days","hand",G=>[G.my.work,100]],["done","Goal slayer","A perfect 100-point week","outfit",(G,u)=>[G.bestWeek(u),100]],["streak26","Unbreakable","26-week streak","back",(G,u)=>[G.streak(u),26]]];
+
+/* takes the normal game state and swaps in fitness rules. Everyone else is known only by weekly points */
+function fitRules(G,{group,members,entries,scores,now,me,days}){
+ const ids=G.ids,claims=G.all.filter(e=>e.t==="claim"),joinOf=u=>Math.max(G.start,ms(members[u].joinedAt)||G.start),thisW=weekStart(now),live=G.season!=="before";
+ G.fit=true;G.ach=FACH;
+ const offs={};ids.forEach(u=>offs[u]=new Set(Object.values(members[u].offs||{}).filter(Boolean).map(dateMs)));
+ G.off=(u,w=thisW)=>offs[u].has(w);
+ const pts={},last={},chal={},floor={};ids.forEach(u=>{pts[u]={};chal[u]={};last[u]=0});
+ (scores||[]).forEach(s=>{if(!pts[s.uid]||!/^\d{4}-\d\d-\d\d$/.test(s.week))return;const w=dateMs(s.week),p=clamp(Math.round(+s.points||0));pts[s.uid][w]=Math.max(pts[s.uid][w]||0,p);if(s.old&&s.uid===me)floor[w]=Math.max(floor[w]||0,p);if(s.challenge)chal[s.uid][w]=true;last[s.uid]=Math.max(last[s.uid],+s.at||0)});
+ /* mine: fresh from my own days until a week locks, then whatever was recorded */
+ const my=Object.values(days||{}).filter(x=>dateMs(x.date)>=mid(joinOf(me))&&dateMs(x.date)<=now);
+ G.my={n:my.length,big:my.filter(x=>x.steps>=15000).length,card:my.filter(x=>x.cardioMinutes>=30).length,work:my.filter(x=>x.workout).length};
+ /* my days stand in for check-ins on my own pages */
+ G.logs=my.map(x=>({t:"log",uid:me,g:"",at:Math.min(now,dateMs(x.date)+12*36e5)}));
+ G.myWeek=w=>fitWeek(days||{},w,joinOf(me),offs[me]);G.publish=[];
+ if(live&&days)for(let w=weekStart(joinOf(me)),i=0;w<=thisW&&i<60;w=addDays(w,7),i++){
+  const had=pts[me][w]!=null,a=weekDays(days,w);if(!a.length)continue;
+  const r=G.myWeek(w);r.total=Math.max(r.total,floor[w]||0);if(had&&weekLocked(w,now)){if(pts[me][w]>=r.total&&(chal[me][w]||!r.ch.done))continue;r.total=Math.max(r.total,pts[me][w]);r.ch.done=r.ch.done||!!chal[me][w]}
+  const at=Math.max(0,...a.map(x=>ms(x.updatedAt)));pts[me][w]=r.total;if(r.ch.done)chal[me][w]=true;else delete chal[me][w];last[me]=Math.max(last[me],at);
+  G.publish.push({uid:me,week:keyOf(w),points:r.total,challenge:r.ch.done,at})}
+ G.week=live?G.myWeek(thisW):fitWeek({},thisW,now,new Set);
+ G.points=(u,w=thisW)=>pts[u]?.[w]||0;G.bestWeek=u=>Math.max(0,...Object.values(pts[u]));G.chDone=(u,w=thisW)=>!!chal[u][w];
+ const spSum=u=>claims.reduce((s,e)=>s+(e.uid===u?+e.sp||0:0),0);
+ G.earned=u=>spSum(u)+Object.values(pts[u]).reduce((s,x)=>s+x,0);
+ /* streak: weeks of 50 or more. A week off is skipped over, so it neither breaks nor adds */
+ G.streak=u=>{let w=thisW,n=0;if(G.points(u,w)<50)w=addDays(w,-7);const first=weekStart(joinOf(u));for(let i=0;i<60&&w>=first;i++){if(G.points(u,w)>=50)n++;else if(!offs[u].has(w))break;w=addDays(w,-7)}return n};
+ G.count=u=>u===me?G.my.n:0;G.lastLog=u=>last[u];G.snowed=()=>false;G.flare=()=>false;
+ G.offState=()=>{const o=members[me].offs||{},q=quarterOf(thisW),used=o[q]||"",lw=addDays(thisW,-7),lq=quarterOf(lw);return{q,used,on:used===keyOf(thisW),last:!weekLocked(lw,now)&&lw>=weekStart(joinOf(me))&&!o[lq]?keyOf(lw):"",lq}};
+ const away=(u,end)=>{const l=Math.max(joinOf(u),...Object.entries(pts[u]).filter(([w,p])=>p>0&&+w<end).map(([w])=>Math.min(end,addDays(+w,7))));return Math.min(end,now)-l>21*DAY};
+ /* how everyone looks: nobody freezes here, they only get sleepy after a week with no data */
+ const gone=Math.max(.3,(now-thisW)/(7*DAY));ids.forEach(u=>{G.vit[u]=clamp(G.points(u)/gone)});
+ G.cond=u=>G.off(u)?"resting":now-Math.max(last[u],joinOf(u))>7*DAY?"weary":G.vit[u]>=70?"radiant":G.vit[u]>=40?"strong":"steady";G.resting=u=>G.off(u);
+ /* full-crew weeks unlock the same crew legends */
+ G.unity=w=>{const end=addDays(w,7),list=[];if(end<=G.start)return{list,ok:false,part:0};
+  for(const u of ids){if(joinOf(u)>=end||offs[u].has(w)||away(u,end))continue;list.push({u,p:Math.min(1,G.points(u,w)/50)})}
+  return{list,ok:list.length>0&&(list.length>1||ids.length===1)&&list.every(x=>x.p>=1),part:list.length?list.reduce((s,x)=>s+x.p,0)/list.length:0}};
+ G.uniWeeks=[];if(live)for(let w=weekStart(G.start),i=0;w<=now&&i<60;w=addDays(w,7),i++)if(G.unity(w).ok)G.uniWeeks.push(w);
+ G.uniNow=G.unity(thisW);G.uni=G.uniWeeks.length;G.legendOpen=i=>G.uni>=LEGENDS[i][2]||G.won("leg-"+i);G.nextLegend=LEGENDS.findIndex((_,i)=>!G.legendOpen(i));
+ /* friendly competition is simply this week's points */
+ G.score=(u,t=now)=>G.points(u,weekStart(t));G.teamScore=k=>{const a=ids.filter(u=>G.team(u)===k&&!G.off(u));return a.length?Math.round(a.reduce((s,u)=>s+G.score(u),0)/a.length):0};
+ {const b=ids.map(u=>[u,G.points(u,addDays(thisW,-7))]).sort((a,b)=>b[1]-a[1])[0];G.champ=b&&b[1]>0?b[0]:null}
+ /* monthly boss: every point is a hit. Size: 60 a week for each person who is around */
+ const mOf=w=>{const t=new Date(addDays(w,3));return t.getFullYear()<YEAR?0:t.getFullYear()>YEAR?11:t.getMonth()};
+ const weeksOf=m=>{const a=[];for(let w=weekStart(new Date(YEAR,m,1)),i=0;i<6;w=addDays(w,7),i++){const t=new Date(addDays(w,3));if(t.getFullYear()===YEAR&&t.getMonth()===m)a.push(w)}return a};
+ G.bossFor=m=>{const wk=weeksOf(m),maj=m%2===1,i=maj?(m-1)/2:(m/2)%4,B=SKINS[SKIN][maj?"bosses":"minis"][i],k="fboss-"+m;let need=0,have=0;
+  for(const w of wk){const end=addDays(w,7);for(const u of ids){have+=G.points(u,w);const j=joinOf(u);if(j>=end||mid(j)>w||offs[u].has(w)||(w<=now&&away(u,end)))continue;need+=60}}
+  need=Math.max(60,need);const end=addDays(wk[wk.length-1],7),won=claims.some(c=>c.k===k)||have>=need;
+  return{m,k,maj,i,n:B[0],kind:B[1],color:B[2],wk,from:wk[0],end,need,have,won,state:won?"won":now<wk[0]?"soon":now>=end?"lost":"fight"}};
+ G.boss=G.season==="after"?null:G.bossFor(G.season==="before"?0:mOf(thisW));
+ const C=G.week.ch;G.trial={k:"fch-"+keyOf(thisW),n:C.n,d:C.d,have:C.have,need:C.need,goal:C.u,w:now};G.trialWon=C.done;G.push=null;G.pushMonth=false;
+ G.pass={have:G.boss?.have||0,need:G.boss?.need||1};const s=50+G.uniNow.part*50;G.sup={food:s,water:s,fire:s};
+ /* holidays: the crew goal runs on points, the personal goal on my own logged days */
+ const ev0=G.ev;G.ev=E=>{const x=ev0(E);if(!x||x.state==="soon")return x;const inN=w=>{let n=0;for(let i=0;i<7;i++){const d=addDays(w,i);if(d>=x.from&&d<x.end)n++}return n},all=[],wk=[];for(let w=weekStart(x.from);w<x.end;w=addDays(w,7))all.push(w);wk.push(...all.filter(w=>inN(w)>=4));if(!wk.length)wk.push(all.sort((a,b)=>inN(b)-inN(a))[0]);
+  const ppl=ids.filter(u=>joinOf(u)<x.end&&!away(u,x.end)),have=wk.reduce((s,w)=>s+ids.reduce((q,u)=>q+Math.floor(G.points(u,w)/15),0),0),need=Math.max(3,ppl.length*E.each*Math.max(1,wk.length));
+  return{...x,have,need,won:have>=need||G.won(x.k+"-crew"),days:my.filter(d=>dateMs(d.date)>=x.from&&dateMs(d.date)<x.end).length,...(x.kt==="note"?{kn:1,kh:1,kt:"gift"}:{})}};
+ G.events=EVENTS.map(G.ev).filter(Boolean);G.event=G.events.find(x=>x.state==="on")||null;
+ /* rewards */
+ G.rewards=[];const add=(k,title,sub,sp,x={})=>{if(!G.claimed(k))G.rewards.push({k,title,sub,sp,...x})};
+ for(const w of[addDays(thisW,-7),thisW])if(chal[me][w])add("fch-"+keyOf(w),`${challengeFor(w).n}: done`,"You finished the weekly challenge.",25);
+ if(live)for(let m=0;m<=(G.season==="after"?11:mOf(thisW));m++){const p=G.bossFor(m);if(p.won&&joinOf(me)<p.end)add(p.k,`${p.n}: ${W.beat}`,p.maj?`The whole crew did this. Choose your ${W.trophy}.`:"The whole crew did this. Pick your reward.",p.maj?200:100,p.maj?{pick:["e","f","v"].map(e=>"b"+p.i+e),legend:1,big:1}:{slot:["hat","back","hand","pet","outfit","hat"][m/2]})}
+ LEGENDS.forEach(([n,slot,w,opt],i)=>{if(G.legendOpen(i))add("leg-"+i,n,"Your whole crew earned this together.",100,{pick:opt,legend:1})});
+ FACH.forEach(([k,n,d,slot,f])=>{const[a,b]=f(G,me);if(a>=b)add("ach-"+k,wd(n),wd(d),20,{slot})});
+ for(let l=3;l<=Math.min(12,G.level(me));l++)add("lv-"+l,`Level ${l}`,"A new level brings new gear.",0,{slot:LVPICK[l]});
+ {const own=G.owned(me),pk=E=>{const l=E.items.filter(k=>!own.has(k));return l.length?{pick:l}:{}};
+  for(const x of G.events){if(x.state==="soon"||!x.mine)continue;const E=x.E;
+   if(x.days>=x.dn)add(x.k+"-me",E.n,"You logged 3 days. Pick a keepsake.",40,pk(E));
+   if(x.won)add(x.k+"-crew",evTitle(E),"The crew did it together. Pick a keepsake.",60,{...pk(E),prize:G.prize(E.id)});
+   if(x.kh>=x.kn)add(x.k+"-kind",E.vet?"Thank you, said out loud":"Kindness counts","Pick a keepsake.",30,pk(E));
+   if(E.vet&&now>=x.day&&G.about(me).vet)add(x.k+"-honor","Thank you for your service","From everyone in your crew: a full honor guard set, yours to keep.",300,{honor:1,big:1})}
+  for(const y of[new Date(now).getFullYear()-1,new Date(now).getFullYear()]){const at=G.bdAt(me,y);if(at&&at<=now&&now-at<60*DAY&&mid(ms(members[me].joinedAt))<=at)add("bday-"+y,"Happy birthday!","Your crew got you something. Pick your present.",150,{...pk(BDAY),bday:at,big:1})}}
+ return G;
+}
+/* reads a day out of an assistant's link. Returns {date, x} or {error} */
+function parseDay(text,now){
+ const i=String(text).indexOf("#"),q=new URLSearchParams(i>=0?String(text).slice(i+1).trim():String(text).trim().replace(/^.*\?/,"")),date=q.get("date")||"";
+ if(!/^\d{4}-\d\d-\d\d$/.test(date)||keyOf(dateMs(date))!==date)return{error:"That link has no valid date in it. Ask your assistant to try again."};
+ if(dateMs(date)>mid(now))return{error:`${date} hasn't happened yet.`};
+ if(!dayOpen(date,now))return{error:"That day is locked. Days can be added or fixed for 3 days."};
+ const x={date},int=(k,lo,hi)=>{if(!q.has(k)||q.get(k)==="")return;const v=Number(String(q.get(k)).replace(/,/g,""));if(!Number.isFinite(v)||v<lo||v>hi)throw k;x[k]=Math.round(v)};
+ try{if(q.has("workout"))x.workout=/^(1|y|yes|true)$/i.test(q.get("workout"));if(q.has("workoutType"))x.workoutType=q.get("workoutType").toLowerCase().replace(/[^a-z0-9 -]/g,"").trim().slice(0,30);int("minutes",0,1440);int("steps",0,100000);int("cardioMinutes",0,1440);int("restingHr",25,150)}
+ catch(k){return{error:`The ${({minutes:"workout minutes",steps:"steps",cardioMinutes:"cardio minutes",restingHr:"resting heart rate"})[k]} in that link don't look right. Ask your assistant to check.`}}
+ const s=(q.get("source")||"").toLowerCase();x.source=s in FSRC?s:"manual";return{date,x};
+}
+/* fills gaps and keeps a saved day tidy, exactly as the database rules expect it */
+const tidyDay=(x,old={})=>{const g=(k,d)=>x[k]??old[k]??d,workout=!!g("workout",false);return{date:x.date,workout,workoutType:workout?g("workoutType","")||"other":"",minutes:workout?g("minutes",0):0,steps:g("steps",0),cardioMinutes:g("cardioMinutes",0),restingHr:g("restingHr",null),source:g("source","manual")}};
+
 /* ===== STORAGE: Firebase when live, this device in the demo ===== */
 const FIREBASE={apiKey:"AIzaSyC0KW_7VIoBWT7X51Uhi5UF-DVVAjg5yU8",authDomain:"resolve2027.firebaseapp.com",projectId:"resolve2027",storageBucket:"resolve2027.firebasestorage.app",messagingSenderId:"240219487986",appId:"1:240219487986:web:3fc563e28eb3762bbe9a6b"};
 const DEMO=!!window.FORCE_DEMO||new URLSearchParams(location.search).has("demo");
@@ -1260,9 +1398,9 @@ let demoShift=0;const loadedAt=Date.now();
 const NOW=()=>DEMO?DEMO0+demoShift+(Date.now()-loadedAt):Date.now();
 
 function demoStore(){
- let db=ls.get("r27v6",null),cb=null,cur=null;if(!db||!db.TRAIL7)db={TRAIL7:seedDemo()};demoShift=db.shift||0;
- const fire=()=>{ls.set("r27v6",db);if(cb&&cur)cb(clean({...db[cur],entries:Object.values(db[cur].entries)}),true)};
- return{uid:"you",email:"",async crews(){return[]},async addCrew(){},async canHost(){return true},async setGone(c,u,v){db[c].members[u].gone=v;fire()},async backup(){},async readBackup(){return null},async putGoal(){},
+ let db=ls.get("r27v6",null),cb=null,cur=null;if(!db||!db.TRAIL7)db={TRAIL7:seedDemo()};demoShift=db.shift||0;if(!db.STEPS7)Object.assign(db,seedFit());let fcb=null;
+ const fire=()=>{ls.set("r27v6",db);if(cb&&cur)cb(clean({...db[cur],entries:Object.values(db[cur].entries)}),true);if(fcb&&cur)fcb(clean({scores:Object.values(db[cur].scores||{}),days:db.days||{},prof:db.prof||null}),true)};
+ return{uid:"you",email:"",async crews(){return["TRAIL7","STEPS7"].map(id=>({id,name:db[id].group.name}))},async addCrew(){},async canHost(){return true},async setGone(c,u,v){db[c].members[u].gone=v;fire()},async backup(){},async readBackup(){return null},async putGoal(){},
   async getGroup(c){return db[c]?.group||null},async getMember(c){return db[c]?.members.you||null},
   async createGroup(c,g){db[c]={group:g,members:{},goals:[],entries:{},letter:""};fire()},
   async updateGroup(c,x){Object.assign(db[c].group,clean(x));fire()},
@@ -1272,10 +1410,23 @@ function demoStore(){
   async entry(c,e){db[c].entries[e.id]={...db[c].entries[e.id],...clean(e),uid:"you"};fire()},
   async letter(c,t){if(t!==undefined){db[c].letter=t;fire()}return db[c].letter||""},
   watch(c,f){cur=c;cb=f;fire();return()=>{cb=null}},
-  reset(){db={TRAIL7:seedDemo()};demoShift=0;ls.set("r27v6",db)},
+  async saveDay(x){(db.days??={})[x.date]={...clean(x),updatedAt:NOW()};fire()},async getDay(k){return db.days?.[k]||null},async getProf(){return db.prof||null},async saveProf(x){db.prof={...db.prof,...clean(x)};fire()},
+  async saveScore(c,x){(db[c].scores??={})[x.uid+"_"+x.week]=clean(x);fire()},watchFit(c,f){fcb=f;setTimeout(fire,0);return()=>{fcb=null}},
+  reset(){db={TRAIL7:seedDemo()};demoShift=0;Object.assign(db,seedFit());ls.set("r27v6",db)},
   /* the demo can jump ahead; sample crewmates keep living their lives */
-  skip(n){const D=db[cur],from=NOW();demoShift+=n*DAY;db.shift=demoShift;if(cur==="TRAIL7")for(let i=1;i<=n;i++)demoDay(D,addDays(mid(from),i),false);fire()}
+  skip(n){const D=db[cur],from=NOW();demoShift+=n*DAY;db.shift=demoShift;if(cur==="TRAIL7")for(let i=1;i<=n;i++)demoDay(D,addDays(mid(from),i),false);if(cur==="STEPS7")for(let i=1;i<=n;i++)fitDemoDay(D,addDays(mid(from),i));fire()}
  };
+}
+/* sample fitness crew: crewmates only ever have weekly points, exactly like the real thing */
+const FPACE={mom:84,sam:66,priya:58,jake:47};
+function fitDemoDay(D,d){const w=weekStart(d),k=keyOf(w),n=dayNo(w,d)+1;for(const u in FPACE){if(Object.values(D.members[u].offs||{}).includes(k))continue;const id=u+"_"+k,o=D.scores[id]||{uid:u,week:k,points:0,challenge:false,at:0},goal=clamp(FPACE[u]+((dayNo(OPEN,w)+400)*(u.length+3)%23)-9),p=Math.max(o.points,Math.round(goal*Math.min(1,n/6.3)));D.scores[id]={...o,points:p,challenge:o.challenge||(n>=3&&(dayNo(OPEN,w)+400+u.length*5)%4<2&&goal>55),at:Math.max(o.at,d+18*36e5)}}}
+function seedFit(){
+ const src=seedDemo(),D={group:{name:"Family Fitness",kind:"family",mode:"coop",theme:"fantasy",track:"fit",createdAt:OPEN-2*DAY,createdBy:"you",mentors:{}},members:src.members,goals:[],entries:{},scores:{},letter:""},days={},T=mid(DEMO0);
+ for(const u in D.members)D.members[u].joinedAt=OPEN;D.members.jake.offs={[quarterOf(weekStart(T))]:keyOf(weekStart(T))};
+ for(let d=OPEN,i=0;d<=T;d=addDays(d,1),i++){if(d<T)fitDemoDay(D,d);if(d>=T)continue;const wd=new Date(d).getDay(),work=[1,3,4,6].includes(wd)&&i%11!==7,k=keyOf(d);days[k]={date:k,workout:work,workoutType:work?["run","strength","bike","walk"][i%4]:"",minutes:work?35+i*7%20:0,steps:6200+i*1733%7200+(wd===6?5200:0),cardioMinutes:work?24+i*5%20:4,restingHr:60-Math.floor(i/14)+i%3,source:i%6===4?"manual":"garmin",updatedAt:d+20*36e5}}
+ const put=(u,o)=>{const id=uid();D.entries[id]={id,uid:u,...o}};[["ach-first","hood",20],["ach-half","viking",20],["lv-3","tiara",0],["lv-4","quiver",0],["ach-streak4","leather",20],["lv-5","sword",0],["ach-ten","staff",20],["fboss-0","embers",100]].forEach(([k,gear,sp],i)=>put("you",{t:"claim",k,sp,gear,at:OPEN+(5+i*5)*DAY}));
+ put("mom",{t:"msg",to:"you",kind:"cheer",text:"Saw your points jump. Nice week!",at:DEMO0-3*36e5});put("mom",{t:"build",b:"kitchen",n:200,at:OPEN+30*DAY});put("sam",{t:"build",b:"lodge",n:120,at:OPEN+36*DAY});
+ return{STEPS7:D,days,prof:{birthYear:1986,via:"ai"}};
 }
 const RATE={mom:.55,jake:.17,priya:.7,sam:.55};
 function demoDay(D,d,you){
@@ -1310,7 +1461,7 @@ const Safe={
  done(c,e){const o=Safe.out(c);if(o[e.id]&&JSON.stringify(o[e.id])===JSON.stringify(e)){delete o[e.id];ls.set(Safe.okey(c),o)}},
  /* 2. this phone keeps the last good copy of the whole crew, plus one from an earlier day */
  last(c){return ls.get(Safe.bkey(c),null)},older(c){return ls.get(Safe.bkey(c)+"-old",null)},
- pack:(c,s)=>({v:1,code:c,at:Date.now(),group:s.group,members:s.members,goals:s.goals,entries:s.entries}),
+ pack:(c,s)=>({v:1,code:c,at:Date.now(),group:s.group,members:s.members,goals:s.goals,entries:s.entries,...(s.scores?{scores:s.scores}:{})}),
  keep(c,s){const p=Safe.last(c),n=Safe.pack(c,s);
   /* never let a suspiciously smaller copy replace a good one */
   if(p&&p.entries.length>20&&n.entries.length<p.entries.length*.9){if(!Safe.older(c)||Safe.older(c).entries.length<=p.entries.length)ls.set(Safe.bkey(c)+"-old",p)}
@@ -1353,6 +1504,13 @@ async function fireStore(){
    const on=(k,ref,make)=>F.onSnapshot(ref,{includeMetadataChanges:true},x=>{const fresh=!x.metadata.fromCache,same=got.has(k)&&live[k]===(live[k]||fresh)&&x.docChanges&&!x.docChanges().length;if(fresh)live[k]=true;if(same)return;const v=make(x);if(v===undefined)return;s[k]=v;got.add(k);push()},fail);
    const wait=setTimeout(()=>{late=true;push()},4000);
    const un=[on("group",d(c),x=>x.exists()?x.data({serverTimestamps:"estimate"}):undefined),on("members",col(c,"members"),x=>Object.fromEntries(x.docs.map(m=>[m.id,m.data()]))),on("goals",col(c,"resolutions"),x=>x.docs.map(m=>({...m.data(),id:m.id}))),on("entries",col(c,"journal"),x=>x.docs.flatMap(m=>{const u=m.id.split("_")[0];return Object.entries(m.data().e||{}).map(([id,e])=>({...e,id,uid:u}))}))];return()=>{off=true;clearTimeout(wait);clearTimeout(timer);un.forEach(z=>z())}},
+  /* fitness: a day is one document named by its date, so saving it again replaces it. Only its owner can read it */
+  saveDay:x=>F.setDoc(F.doc(db,"users",me(),"days",x.date),{...clean(x),updatedAt:F.serverTimestamp()}),getDay:k=>one(F.doc(db,"users",me(),"days",k)),
+  getProf:()=>one(F.doc(db,"users",me(),"private","fitness")),saveProf:x=>F.setDoc(F.doc(db,"users",me(),"private","fitness"),clean(x),{merge:true}),
+  saveScore:(c,x)=>F.setDoc(d(c,"scores",`${me()}_${x.week}`),clean({...x,uid:me()})),
+  watchFit(c,f){const s={},live={};let off=false,late=false;const fail=e=>{if(!off){console.error(e);blocked(e)}},push=()=>{if(off||!("scores"in s&&"days"in s&&"prof"in s))return;const ok=live.scores&&live.days&&live.prof;if(ok||late)f({...s},!!ok)},wait=setTimeout(()=>{late=true;s.scores??=[];s.days??={};push()},4000);
+   const on=(k,ref,make)=>F.onSnapshot(ref,{includeMetadataChanges:true},x=>{if(!x.metadata.fromCache)live[k]=true;s[k]=make(x);if(k==="days")s.busy=!!x.metadata.hasPendingWrites;push()},fail);
+   const un=[on("scores",col(c,"scores"),x=>x.docs.map(m=>m.data())),on("days",F.collection(db,"users",me(),"days"),x=>Object.fromEntries(x.docs.map(m=>[m.id,m.data({serverTimestamps:"estimate"})]))),on("prof",F.doc(db,"users",me(),"private","fitness"),x=>x.exists()?x.data():null)];return()=>{off=true;clearTimeout(wait);un.forEach(z=>z())}},
   /* weekly crew copies in the database. The rules make them read-only once written */
   backup:(c,wk,text)=>F.setDoc(d(c,"backups",`${wk}_${me()}`),{at:Date.now(),by:me(),data:text}),
   async readBackup(c,wk,u){const x=await one(d(c,"backups",`${wk}_${u||me()}`));return x?JSON.parse(x.data):null},
@@ -1367,6 +1525,160 @@ async function fireStore(){
   /* removed people are hidden, so they can be brought back with everything intact */setGone:(c,u,v)=>F.updateDoc(d(c,"members",u),{gone:v})
  };
 }
+
+/* ===== FITNESS CREWS: screens and saving. Nothing here runs for other crews ===== */
+/* private things live here, never in the crew's shared data */
+let FD={},fitFor="",fitOff=null,pubbed={},linkDay=null,fdate="";
+const pkey=()=>`r27days-${S.uid}`,pend=()=>DEMO?{}:ls.get(pkey(),{}),myDays=()=>({...(FD.days||{}),...pend()});
+function fitWatch(){
+ if(fitFor===code)return;fitFor=code;FD={};pubbed={};const c=code;
+ fitOff=S.watchFit(c,(x,live)=>{if(code!==c)return;FD={...x,live,ready:true};if(live)sendDays();refresh();if(live&&synced&&!DEMO&&ready)guard();fitHello()});
+}
+const fitStop=()=>{fitOff&&fitOff();fitOff=null;fitFor="";FD={}};
+function fitHello(){if(!helloed&&G?.fit&&synced&&FD.ready){helloed=true;hello()}}
+const fitG=()=>{const to=u=>{let n=0;while(D.alias[u]&&n++<6)u=D.alias[u];return u};return fitRules(G,{group:D.group,members:D.members,entries:D.entries,scores:FD.scores.map(s=>({...s,uid:to(s.uid),old:to(s.uid)!==s.uid})),now:NOW(),me:S.uid,days:myDays()})};
+/* share only the weekly points, and only when they changed */
+function publish(){
+ if(!synced||!FD.live||FD.busy)return;
+ for(const p of G.publish){const o=FD.scores.find(s=>s.uid===S.uid&&s.week===p.week),j=JSON.stringify([p.points,p.challenge,p.at]);if(o&&JSON.stringify([o.points,o.challenge,o.at])===j||pubbed[p.week]===j)continue;pubbed[p.week]=j;S.saveScore(code,p).catch(e=>{console.error(e);delete pubbed[p.week]})}}
+/* a day waits on this phone until the server has it */
+const holdDay=x=>{if(!DEMO)ls.set(pkey(),{...pend(),[x.date]:x})},dropDay=x=>{const o=pend();if(o[x.date]&&JSON.stringify(o[x.date])===JSON.stringify(x)){delete o[x.date];ls.set(pkey(),o)}};
+const sent=x=>S.saveDay(x).then(()=>{dropDay(x);if(unsaved&&!Object.keys(pend()).length&&!Object.keys(Safe.out(code)).length){unsaved=false;ready&&G&&hud()}});
+let daysSent="";
+function sendDays(){if(DEMO||daysSent===S.uid)return;daysSent=S.uid;for(const x of Object.values(pend())){if(dayOpen(x.date,NOW()))sent(x).catch(console.error);else{dropDay(x);toast(`${dayName(x.date)} locked before it could upload`)}}}
+async function saveDay(x){
+ if(!dayOpen(x.date,NOW()))return toast("That day is locked. Days can be added or fixed for 3 days");
+ const old=myDays()[x.date],t=tidyDay(x,old),b={p:G.week.total,l:G.level(S.uid),rw:G.rewards.map(r=>r.k),ch:G.week.ch.done,sun:G.boss?.have||0,won:G.boss?.won};
+ holdDay(t);const p=sent(t);p.catch(e=>{console.error(e);if(e?.code==="permission-denied"){dropDay(t);if(ready)refresh();return toast("The database turned that day down. Check that the newest firestore.rules are published")}unsaved=true;if(ready)refresh();toast("Saved on this phone. It will upload when the connection is back")});
+ refresh();await quick(p.catch(()=>{}));shut();if(panel)tab("");snd.log();buzz([30,40,60]);
+ const d=G.week.total-b.p,hit=(G.boss?.have||0)-b.sun;if(World){World.cheer(S.uid);if(hit>0&&G.boss.state!=="soon")World.strike()}
+ const thisW=dateMs(x.date)>=weekStart(NOW());toast(thisW?`${d>0?`+${d} points. `:old?"Updated. ":"Saved. "}${G.week.total} of 100 this week${!b.ch&&G.week.ch.done?". Challenge done!":""}`:"Saved to last week");
+ if(G.level(S.uid)>b.l||(!b.won&&G.boss?.won))snd.win();
+ const fresh=G.rewards.filter(r=>!b.rw.includes(r.k));queue=fresh.map(r=>r.k);if(queue.length)setTimeout(()=>{if(!$("#over").innerHTML&&!panel)nextChest()},1900);
+}
+const dayName=(k,long)=>{const n=dayNo(dateMs(k),mid(NOW()));return !long&&n===0?"Today":!long&&n===1?"Yesterday":new Date(dateMs(k)).toLocaleDateString(undefined,long?{weekday:"long",month:"long",day:"numeric"}:{weekday:"short",month:"short",day:"numeric"})};
+const cap=s=>s?s[0].toUpperCase()+s.slice(1):"",big=(p,c)=>`<div class="lv wide"><i style="width:${clamp(p)}%;background:${c}"></i></div>`;
+const myBpm=()=>FD.prof?.birthYear?cardioBpm(FD.prof.birthYear):0;
+const openDays=()=>[0,1,2,3].map(i=>addDays(mid(NOW()),-i)).filter(d=>d>=mid(Math.max(G.start,ms(mem(S.uid).joinedAt)))).map(d=>keyOf(d));
+const workText=x=>x.workout?`${cap(x.workoutType)||"Workout"}${x.minutes?`, ${x.minutes} min`:""}`:"Rest day",moveText=x=>[`${num(x.steps)} steps`,x.cardioMinutes?`${x.cardioMinutes} cardio`:""].filter(Boolean).join(" · ");
+
+/* home */
+const fitSup=()=>{const w=G.week;return `<div class="sup" role="group" aria-label="My points this week">${[["bolt",w.cons,"Workouts","var(--fire)",40],["trail",w.steps,"Steps","var(--food)",20],["heart",w.cardio,"Cardio","var(--water)",20]].map(([i,n,t,c,m])=>`<div><div class="r" style="gap:5px;color:${c}">${icon(i,"width:18px;height:18px")}<span class="num" style="color:var(--frost)">${n}</span><span class="s m">${t}</span></div><div class="lv"><i style="width:${n/m*100}%;background:${c}"></i></div></div>`).join("")}</div>`};
+const fitPair=()=>{const c=G.week.ch,b=G.boss;return `<div class="pair"><button class="trial ${c.done?"ok":""}" data-a="tab" data-v="camp">${ic(c.done?"check":"flag")}<div class="f"><b>${c.n}</b><div class="s">${c.done?"Challenge done":`${num(Math.min(c.have,c.need))} of ${num(c.need)} ${c.u}`}</div></div></button>${b?`<button class="trial ${b.won?"ok":"leg"}" ${b.won||b.state==="soon"?"":`style="background:#7a1f35"`} data-a="tab" data-v="camp">${ic(b.won?"check":W.ei)}<div class="f"><b>${b.n}</b>${b.won||b.state==="soon"?`<div class="s">${b.won?W.Beat:"Arrives "+when(b.from)}</div>`:`<div class="lv wide"><i style="width:${clamp(b.have/b.need*100)}%;background:var(--gold)"></i></div>`}</div></button>`:""}</div>
+ <button class="fest" data-a="tab" data-v="goals" style="--fc:#ffd45a">${ic("star","width:19px;height:19px")}<span>${G.off(S.uid)?"Week off. Your streak is safe":`${G.week.total} of 100 points this week`}</span></button>`};
+
+/* my week: only ever drawn from this person's own days */
+function fitWeekP(){
+ const w=G.week,left=6-dayNo(weekStart(NOW()),NOW()),row=(i,n,h,g,m,c)=>`<div class="card"><div class="r sp"><div class="r" style="gap:9px">${icon(i,`width:22px;height:22px;color:${c}`)}<b>${n}</b></div><b class="num" style="font-size:21px">${h}<span class="s m"> of ${g}</span></b></div>${big(h/g*100,c)}<div class="s m">${m}</div></div>`;
+ const all=myDays(),from=Math.min(weekStart(NOW()),addDays(mid(NOW()),-3)),open=new Set(openDays()),list=[];for(let d=mid(NOW());d>=from;d=addDays(d,-1)){const k=keyOf(d);if(all[k]||open.has(k))list.push(k)}
+ const old=G.ids.length?FD.scores.filter(s=>s.uid===S.uid&&dateMs(s.week)<weekStart(NOW())).sort((a,b)=>a.week<b.week?1:-1).slice(0,8):[];
+ return `<h2>My week</h2><div class="card c"><div class="num" style="font-size:54px;line-height:1.05;color:var(--gold)">${w.total}</div><div class="s m">of 100 points, ${left?`with ${left} day${left>1?"s":""} to go`:"last day of the week"}</div>${G.off(S.uid)?`<p class="pill" style="justify-self:center">Week off. Your streak is safe</p>`:`<div class="s">${w.total>=50?"Streak safe for this week":`${50-w.total} more keeps your streak going`}</div>`}</div>
+ <button class="go" data-a="checkin">Add a day</button>
+ ${row("bolt","Workouts",w.cons,40,w.work>=4?`${w.work} workout days. This one is full`:`${w.work} workout day${w.work===1?"":"s"}. Each is worth 10, up to 4`,"var(--fire)")}
+ ${row("trail","Steps",w.steps,20,`${w.mid8} day${w.mid8===1?"":"s"} at 8,000 or more${w.big?`, ${w.big} at 15,000 or more`:""}. 2 points each, 4 for 15,000`,"var(--food)")}
+ ${row("heart","Cardio time",w.cardio,20,`${num(w.cardioMin)} minutes. ${w.card} day${w.card===1?"":"s"} of 30 or more, 5 points each, up to 4`,"var(--water)")}
+ ${row("star","Improvement",w.imp,20,w.why,"var(--gold)")}
+ <div class="card"><div class="r sp"><h3>My days</h3><span class="pill">${ic("lock","width:15px;height:15px")} Only you see this</span></div>${list.map(k=>{const x=all[k],o=open.has(k);return `<div class="dayr"><div class="f"><div class="s m">${dayName(k)}</div>${x?`<b>${esc(workText(x))}</b><div class="s m">${moveText(x)}</div>`:`<span class="m">Nothing yet</span>`}</div><div class="dayx">${x?`<span class="pill">${FSRC[x.source]||FSRC.manual}</span>`:""}${o?`<button class="sm ${x?"line":"sun"}" data-a="fday" data-v="${k}">${x?"Fix":"Add"}</button>`:`<span class="s m">Locked</span>`}</div></div>`}).join("")||`<p class="m">Your first day goes here.</p>`}<p class="s m">A day can be added or fixed for 3 days, then it locks.</p></div>
+ ${old.length?`<div class="card"><h3>Past weeks</h3>${old.map(s=>`<div class="r"><span class="s" style="width:112px">${when(dateMs(s.week))}</span><div class="f">${big(s.points,s.points>=50?"var(--gold)":"var(--fire)")}</div><b class="num" style="width:34px;text-align:right">${s.points}</b></div>`).join("")}</div>`:""}
+ <div class="card"><h3>My tracking</h3><p class="s m">${myBpm()?`Your cardio starts at <b>${myBpm()} beats a minute</b>. Minutes at or above that count as cardio time.`:"Add your birth year to see where your cardio starts."}</p><div class="two"><button class="line" data-a="fhow">Assistant instructions</button><button class="line" data-a="fsetup">Change birth year</button></div></div>`;
+}
+
+/* add or fix a day */
+function fitAdd(k,pre){
+ const open=openDays(),all=myDays();if(!open.length)return toast(G.season==="before"?"Tracking starts January 1":"Nothing to add right now");
+ if(G.season==="after"&&!open.some(d=>dateMs(d)<=CLOSE))return toast("The year is complete");
+ fdate=open.includes(k)?k:!all[open[0]]||!open[1]?open[0]:open[0];const x=pre||all[fdate],t=x?.workoutType||"walk",types=FTYPES.includes(t)?FTYPES:[t,...FTYPES],b=myBpm(),v=n=>x?.[n]==null?"":x[n];
+ over(head(x&&!pre?"Fix a day":"Add a day")+`<form data-f="fday" class="gap" autocomplete="off"><div class="ch" role="group" aria-label="Which day">${open.map(d=>`<button type="button" data-a="fday" data-v="${d}" class="${d===fdate?"on":""}">${all[d]?ic("check","width:16px;height:16px")+" ":""}${dayNo(dateMs(d),mid(NOW()))<2?dayName(d):new Date(dateMs(d)).toLocaleDateString(undefined,{weekday:"long"})}</button>`).join("")}</div>
+ <label>Did you work out?</label><div style="margin-top:-8px">${chips("fw",[["1","Yes"],["","Rest day"]],x?(x.workout?"1":""):"1")}</div>
+ <div class="two" id="fwx" ${x&&!x.workout?"hidden":""}><label>Type<select name="workoutType">${types.map(n=>`<option value="${esc(n)}" ${n===t?"selected":""}>${esc(cap(n))}</option>`).join("")}</select></label><label>Minutes<input name="minutes" type="number" inputmode="numeric" min="0" max="1440" value="${x?.workout?v("minutes"):""}"></label></div>
+ <div class="two"><label>Steps<input name="steps" type="number" inputmode="numeric" min="0" max="100000" value="${v("steps")}"></label><label>Cardio minutes<input name="cardioMinutes" type="number" inputmode="numeric" min="0" max="1440" value="${v("cardioMinutes")}"></label></div>
+ ${b?`<p class="s m" style="margin-top:-6px">Cardio minutes: time with your heart rate at ${b} or higher.</p>`:""}
+ <label>Resting heart rate, optional<input name="restingHr" type="number" inputmode="numeric" min="25" max="150" value="${v("restingHr")}"></label><p class="s m" style="margin-top:-6px">Only you ever see these numbers. The crew sees your points.</p>
+ <button class="go">Save ${dayNo(dateMs(fdate),mid(NOW()))<2?dayName(fdate).toLowerCase():new Date(dateMs(fdate)).toLocaleDateString(undefined,{weekday:"long"})}</button>
+ <details><summary class="s">Paste a link from my assistant</summary><div class="r" style="margin-top:10px"><input id="fpaste" aria-label="Link from your assistant" placeholder="Paste it here"><button type="button" class="line" data-a="fpaste">Read</button></div></details><p class="s m c">Days you type in are marked "By hand".</p></form>`);
+ $("[data-f=fday]")._pre=x||null;
+}
+/* the assistant's link never saves by itself: this screen does */
+function fitConfirm(){
+ const L=linkDay;if(!L)return;if(L.error){linkDay=null;return over(head("That link didn't work")+`<p>${esc(L.error)}</p><button class="go" data-a="checkin">Add the day by hand</button>`)}
+ if(!openDays().includes(L.date)){linkDay=null;return over(head("That day can't be saved")+`<p>${esc(dayName(L.date,1))} is outside the days you can change in this crew.</p><button class="go" data-a="shut">OK</button>`)}
+ const old=myDays()[L.date],x=tidyDay(L.x,old),rows=[["Workout",workText(x),old&&workText(old)],["Steps",num(x.steps),old&&num(old.steps)],["Cardio time",`${x.cardioMinutes} minutes`,old&&`${old.cardioMinutes} minutes`],["Resting heart rate",x.restingHr||"Not given",old&&(old.restingHr||"Not given")]],diff=rows.filter(r=>old&&String(r[1])!==String(r[2]));
+ over(head("From your assistant")+`<div class="card"><div class="r sp"><h3>${dayName(L.date,1)}</h3><span class="pill">${FSRC[x.source]}</span></div>${rows.map(([a,b])=>`<div class="dayr"><span class="f m">${a}</span><b>${esc(b)}</b></div>`).join("")}</div>${old?`<div class="card"><b>${diff.length?"This replaces what you had for that day":"This matches what you already saved"}</b>${diff.map(r=>`<div class="s m">${r[0]} was ${esc(r[2])}</div>`).join("")}</div>`:""}<button class="go" data-a="flsave">Save this day</button><button class="line" data-a="flfix">Change something</button><button class="line" data-a="flno">Don't save</button>`);
+}
+const readLink=t=>{const r=parseDay(t,NOW());linkDay=r;if(ready&&G?.fit&&FD.ready)fitConfirm()};
+/* first time in any fitness crew */
+function fitSetup(again){
+ const y=FD.prof?.birthYear||"",via=FD.prof?.via||"ai";
+ over((again?head("My tracking"):`<h2>Set up your tracking</h2>`)+`<form data-f="fsetup" data-again="${again?1:""}" class="gap"><label>Birth year<input id="fby" name="y" type="number" inputmode="numeric" min="1920" max="${YEAR-8}" required value="${y}" placeholder="1985"></label><p class="s m" style="margin-top:-6px">Used only to work out your cardio heart rate. Nobody in the crew can see it.</p><div class="card" id="fbp">${bpmText(y)}</div>
+ ${again?"":`<label>How will your days come in?</label><div class="gap" data-ch="fvia" style="margin-top:-6px">${[["ai","spark","My AI assistant","Get instructions to copy and give it"],["hand","log","I'll type it in","About 20 seconds a day"]].map(([k,i,n,d])=>`<button type="button" data-a="chip" data-v="${k}" class="crewr ${k===via?"on":""}">${ic(i,"width:28px;height:28px;flex:none;margin:0 6px")}<span class="f"><b>${n}</b><span class="s m">${d}</span></span></button>`).join("")}</div><div class="card"><b>Your first 2 full weeks set your baseline</b><div class="s m">You get all 20 improvement points in any week you log a day.</div></div>`}<button class="go">${again?"Save":"Start tracking"}</button></form>`);
+}
+const bpmText=y=>+y>=1920&&+y<=YEAR-8?`<b>Your cardio starts at ${cardioBpm(+y)} beats a minute</b><div class="s m">65% of your estimated max of ${220-(YEAR-y)}. Set it in your watch app, or let your assistant use it.</div>`:`<b>Cardio time counts minutes at 65% of your max heart rate</b><div class="s m">Your max is estimated as 220 minus your age.</div>`;
+const fitHowText=()=>`You help me log one fitness summary a day in a game called Resolve2027.
+
+Once a day, after my data has synced, collect these for that date from my tracker (Garmin, Ultrahuman or Apple Health). If you can't read my tracker, ask me for the numbers.
+
+date: the day it happened, as YYYY-MM-DD in my time zone
+workout: 1 if I did a workout, 0 if not
+workoutType: one word, such as ${FTYPES.slice(0,-1).join(", ")}
+minutes: total workout minutes
+steps: total steps
+cardioMinutes: minutes with my heart rate at ${myBpm()||"my cardio number"} or higher
+restingHr: resting heart rate. Leave it out if you don't have it
+source: garmin, ultrahuman, apple or manual (manual if I told you the numbers)
+
+Then give me one link I can tap, built exactly like this, with whole numbers and no commas:
+
+${location.origin.startsWith("http")&&!DEMO?link():"https://chrisr824.github.io/New-Year-Resolution-APP/?group="+code}#date=2027-02-18&workout=1&workoutType=bike&minutes=40&steps=10300&cardioMinutes=32&restingHr=57&source=garmin
+
+Rules:
+- Keep everything after the # sign as it is. Don't shorten the link or send it through any other site.
+- Only use numbers you actually have. Leave out anything you don't know and never guess.
+- The same date always updates the same day, so if numbers change, send a new link for that date.
+- I can add or fix a day for 3 days after it happens. If I missed one, remind me before it locks.
+- I open the link, check the numbers and tap Save. You never need my password.`;
+const fitHow=()=>over(head("For your assistant")+`<p class="s m">Copy this into your assistant. It will send you a link each day. Tap it, check the numbers, save.</p><textarea id="fhowt" rows="11" readonly aria-label="Instructions">${esc(fitHowText())}</textarea><button class="go" data-a="fcopy">Copy the instructions</button><button class="line" data-a="checkin">Add a day by hand</button>`);
+
+/* crew and camp */
+function fitCrew(ids,riv){return ids.map((u,i)=>`<button class="card" style="text-align:left" data-a="who" data-v="${esc(u)}"><div class="r">${riv?`<span class="num" style="font-size:26px;width:20px">${i+1}</span>`:""}${face(u)}<div class="f"><h3>${nm(u)}</h3><div class="s m">Level ${G.level(u)} · ${G.streak(u)}-week streak</div></div>${G.off(u)?`<span class="pill">Week off</span>`:`<b class="num" style="font-size:28px;color:var(--gold)">${G.points(u)}</b>`}</div>${G.off(u)?"":big(G.points(u),"var(--gold)")}</button>`).join("")+`<p class="s m">Everyone sees points, levels and streaks. Steps, workouts and heart rate stay with each person. Points update when that person opens the game.</p>`}
+function bossCard(){
+ const b=G.boss;if(!b||G.season!=="on")return "";const mon=new Date(YEAR,b.m,1).toLocaleDateString(undefined,{month:"long"}),d=Math.max(1,Math.ceil((b.end-NOW())/DAY)),r=G.rewards.find(r=>r.k===b.k);
+ return `<div class="card" style="background:${b.won?"#5f5220":"#5a1c30"}"><div class="r"><div class="pz" style="width:104px;flex:none">${bossImg(b)}</div><div class="f"><h3>${b.n}</h3><div class="s">${b.won?W.beat[0].toUpperCase()+W.beat.slice(1):b.state==="soon"?`Arrives ${when(b.from)}`:`${mon}'s boss`}</div></div></div>${b.state==="soon"?"":big(b.have/b.need*100,"linear-gradient(90deg,var(--fire),var(--gold))")+`<div class="r sp"><b>${num(b.have)} of ${num(b.need)} points</b><span class="s">${b.won?"":`${d} day${d>1?"s":""} left`}</span></div>`}<p class="s">${b.won?(r?"Your reward is ready.":"You did this together. Points still count toward your level."):`Every point anyone earns lands a hit. Beat it together and everyone picks ${b.maj?"a "+W.trophy:"a reward"}.`}</p>${r?`<button class="sun" data-a="chest" data-v="${b.k}">Open your reward</button>`:""}</div>`}
+function offCard(){
+ const o=G.offState(),q=o.q.slice(-1),b=(v,t)=>`<button class="line" data-a="foff" data-v="${v}">${t}</button>`;
+ return `<div class="card"><h3>Need a week off?</h3><p class="s m">Sick or traveling? You get one week each quarter. Your streak stays, the week is left out of your averages, and the boss gets easier for the crew.</p>${o.on?`<p class="pill">This week is off</p>${b("undo","I'm back, count this week")}`:o.used?`<p class="s">You've used this quarter's week (${when(dateMs(o.used))}). The next one opens in ${q==="4"?"January":["April","July","October"][q-1]}.</p>`:b("this","Take this week off")}${o.last&&!(o.used&&o.lq===o.q)?b("last","Mark last week off instead"):""}</div>`}
+function fitCampP(){
+ const c=G.week.ch,n=G.ids.filter(u=>G.chDone(u)).length,r=G.rewards.filter(x=>x.k.startsWith("fch-"));
+ return `<h2>${G.season==="before"?W.base:LANDS[G.region].n}</h2><button class="line" data-a="tab" data-v="season">${ic("cal","width:20px;height:20px")} Holidays and birthdays</button>${bossCard()}
+ <div class="card" style="${c.done?"background:#5f5220":""}"><div class="r sp"><h3>${c.n}</h3><span class="pill">${num(Math.min(c.have,c.need))} of ${num(c.need)} ${c.u}</span></div><p>${c.d}.</p>${big(c.have/c.need*100,"var(--food)")}<p class="s m">${n} of ${G.ids.length} ${G.ids.length===1?"person is":"people are"} done. ${c.done?"Yours is finished.":`Finish yours for 25 bonus ${W.sparks}. A new one starts Monday.`}</p>${r.map(x=>`<button class="sun" data-a="chest" data-v="${x.k}">Open: ${x.title}</button>`).join("")}</div>${offCard()}`;
+}
+const fitStanding=()=>{const b=G.boss,ids=[...G.ids].sort((a,c)=>G.points(c)-G.points(a));return [`${D.group.name}, this week's points`,...ids.map(u=>`${mem(u).name}: ${G.off(u)?"week off":G.points(u)}`),b&&b.state!=="soon"?`${b.n}: ${b.won?W.beat:`${num(b.have)} of ${num(b.need)}`}`:"",link("&go=checkin")].filter(Boolean).join("\n")};
+function fitChapter(){const b=G.boss,L=LANDS[G.region];over(`<div class="c"><h1>${L.n}</h1><p>New month, new boss. Everything you've earned stays.</p></div>${bossCard()}<button class="go" data-a="shut">Let's go</button>`)}
+/* returns true when it has put something on screen */
+function fitFirst(){
+ if(FD.live&&!FD.prof){fitSetup();return true}
+ if(linkDay){fitConfirm();return true}
+ if(GOQ){GOQ=false;fitAdd();return true}
+ return false}
+
+const FITACT={
+ fday:b=>fitAdd(b.dataset.v),fsetup:()=>fitSetup(1),fhow:fitHow,
+ fcopy:async()=>{try{await navigator.clipboard.writeText($("#fhowt").value);toast("Copied. Paste it to your assistant")}catch{$("#fhowt").select();toast("Press and hold the text to copy it")}},
+ fpaste:()=>{const t=$("#fpaste").value.trim();if(!t)return toast("Paste the link first");readLink(t)},
+ flsave:async b=>{const L=linkDay;if(!L)return shut();b.disabled=true;linkDay=null;await saveDay(L.x)},
+ flfix:()=>{const L=linkDay;linkDay=null;if(L)fitAdd(L.date,tidyDay(L.x,myDays()[L.date]))},flno:()=>{linkDay=null;shut();toast("Nothing was saved")},
+ foff:async b=>{const v=b.dataset.v,o=G.offState();if(v!=="undo"&&b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent=`Tap again to use this quarter's week`;return}b.disabled=true;
+  const q=v==="last"?o.lq:o.q,w=v==="undo"?"":v==="last"?o.last:keyOf(weekStart(NOW()));if(v==="last"&&!w)return;await quick(S.saveMember(code,{offs:{...(mem(S.uid).offs||{}),[q]:w}}));snd.pick();toast(v==="undo"?"Welcome back. This week counts again":"Done. Your streak is safe");if(panel)drawPanel()}
+};
+const FITFORM={
+ fday:async(d,f)=>{const n=k=>d[k]===""||d[k]==null?null:Math.round(+d[k]),w=!!got("fw"),x={date:fdate,workout:w,workoutType:w?d.workoutType:"",minutes:w?n("minutes")||0:0,steps:n("steps")||0,cardioMinutes:n("cardioMinutes")||0,restingHr:n("restingHr")||null,source:"manual"},o=f._pre;
+  /* numbers from a watch that weren't touched keep their label */
+  if(o&&["workout","workoutType","minutes","steps","cardioMinutes","restingHr"].every(k=>(o[k]||0)===(x[k]||0)))x.source=o.source;await saveDay(x)},
+ fsetup:async(d,f)=>{const y=Math.round(+d.y),via=got("fvia")||FD.prof?.via||"ai";FD.prof={...FD.prof,birthYear:y,via};await quick(S.saveProf({birthYear:y,via}));snd.pick();if(f.dataset.again){shut();if(panel)drawPanel();return toast(`Saved. Your cardio starts at ${cardioBpm(y)}`)}if(linkDay)return fitConfirm();via==="ai"?fitHow():fitAdd()}
+};
+document.addEventListener("input",e=>{if(e.target.id==="fby"){const b=$("#fbp");if(b)b.innerHTML=bpmText(e.target.value)}});
+/* numbers sit after the # so they're never sent to any website. Read them once, then clear them from the address bar */
+const takeHash=()=>{if(!/[#&]date=/.test(location.hash))return;const t=location.hash;try{history.replaceState({},"",location.pathname+location.search)}catch{}readLink(t)};
+addEventListener("hashchange",takeHash);
 
 /* ===== INTERFACE ===== */
 const $=s=>document.querySelector(s),esc=s=>String(s??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
@@ -1413,7 +1725,7 @@ const when=t=>new Date(t).toLocaleDateString(undefined,{month:"long",day:"numeri
 
 /* after the server answers: send anything still waiting, put back anything of mine that went missing, then keep fresh copies */
 async function guard(){
- const c=code,raw=lastRaw;
+ const c=code,raw=lastRaw;if(isFit(raw.group)&&FD.live)raw.scores=FD.scores;
  if(!healed){healed=true;
   const out=Object.values(Safe.out(c));out.forEach(e=>S.entry(c,e).then(()=>Safe.done(c,e)).catch(()=>{unsaved=true;hud()}));
   let n=0;for(const b of[Safe.last(c),Safe.older(c)]){const m=Safe.missing(b,raw,S.uid),o=Safe.out(c);m.entries=m.entries.filter(e=>!o[e.id]);if(m.entries.length||m.goals.length){n+=await Safe.restore(c,m);break}}
@@ -1421,48 +1733,49 @@ async function guard(){
   const me=raw.members[S.uid];if(S.email&&me&&!me.g)S.saveMember(c,{g:true}).catch(()=>{});
   try{navigator.storage?.persist?.()}catch{}
   const wk=keyOf(weekStart(Date.now())),bk=`r27wk-${c}-${S.uid}`;
-  if((n||ls.get(bk,"")!==wk)&&raw.entries.length){let t=JSON.stringify(Safe.pack(c,raw));if(t.length>9e5)t=JSON.stringify(Safe.pack(c,{...raw,entries:raw.entries.filter(e=>e.uid===S.uid)}));S.backup(c,wk,t).then(()=>ls.set(bk,wk)).catch(()=>{})}
+  if((n||ls.get(bk,"")!==wk)&&(raw.entries.length||raw.scores?.length)){let t=JSON.stringify(Safe.pack(c,raw));if(t.length>9e5)t=JSON.stringify(Safe.pack(c,{...raw,entries:raw.entries.filter(e=>e.uid===S.uid)}));S.backup(c,wk,t).then(()=>ls.set(bk,wk)).catch(()=>{})}
  }
  clearTimeout(bakT);bakT=setTimeout(()=>{if(code===c&&lastRaw)Safe.keep(c,lastRaw)},1500);
 }
 /* ---------- main frame ---------- */
 function refresh(s,live){
  if(s){lastRaw=s;synced=!!live}if(lastRaw)D=fold(lastRaw,S.uid,DEMO?null:Safe.out(code));if(!D||!D.group||!D.members[S.uid])return;
- if(s&&live&&!DEMO)guard();setSkin(D.group.theme||"fantasy");
+ if(s&&live&&!DEMO&&(!isFit(D.group)||FD.live))guard();setSkin(D.group.theme||"fantasy");
  G=compute({group:D.group,members:D.members,goals:D.goals,entries:D.entries,now:NOW(),me:S.uid});
+ if(isFit(D.group)){fitWatch();if(!FD.ready){G=null;return}G=fitG();publish()}
  stage();hud();if(panel)drawPanel();
 }
 const legNo=()=>Math.max(0,Math.round((weekStart(NOW())-weekStart(OPEN))/(7*DAY)));
 /* the first time you open the game each week, watch the crew walk in. Tap to skip */
 async function travel(){
- if(!World||calmUI||GOQ||G.season!=="on"||!G.goalsOf(S.uid).length)return;const k=`r27walk-${code}`,id=`${legNo()}-${G.region}`,was=String(ls.get(k,""));if(was===id)return;ls.set(k,id);
+ if(!World||calmUI||GOQ||linkDay||G.season!=="on"||(!G.fit&&!G.goalsOf(S.uid).length))return;const k=`r27walk-${code}`,id=`${legNo()}-${G.region}`,was=String(ls.get(k,""));if(was===id)return;ls.set(k,id);
  const L=LANDS[G.region],newLand=was.split("-")[1]!==String(G.region),el=document.createElement("div");el.className="trip";el.innerHTML=`<b>${newLand?`Arriving at ${L.n}`:`Week ${legNo()+1}`}</b><span>${newLand?`Week ${legNo()+1} on the ${W.road}`:`Further along the ${W.road} through ${L.n}`}</span>`;document.body.append(el);document.body.classList.add("walkin");
  const skip=()=>World.hurry();addEventListener("pointerdown",skip,{once:true});try{await World.arrive()}catch(e){console.error(e)}removeEventListener("pointerdown",skip);document.body.classList.remove("walkin");el.classList.add("off");setTimeout(()=>el.remove(),700)}
 function stage(){
- if(!World)return;const h=new Date(NOW()),T=G.trial,P=G.push,big=P&&G.season==="on"&&(P.state==="build"||P.state==="fight");
+ if(!World||!G)return;const h=new Date(NOW()),T=G.trial,P=G.push,big=P&&G.season==="on"&&(P.state==="build"||P.state==="fight");
  /* which leg of the year we're on: the backdrop shifts weekly and leans toward next month */
  const on=G.season==="on",w0=weekStart(NOW()),m0=new Date(new Date(NOW()).getFullYear(),new Date(NOW()).getMonth(),1).getTime(),leg=on?legNo():0;
- World.set({leg,yr:on?clamp(leg/52,0,1):G.season==="after"?1:0,mix:on?clamp((new Date(Math.max(w0,m0)).getDate()-1)/30,0,1)*.5:0,region:G.region,fest:festNow(),hour:h.getHours()+h.getMinutes()/60,members:[S.uid,...G.ids.filter(u=>u!==S.uid)].slice(0,12).map(look),builds:new Set(Object.keys(BUILDS).filter(b=>G.build[b].at)),sup:G.sup,unity:G.uniNow.part,slain:G.trialWon&&(T.mini||T.boss),boss:T.mini&&!G.trialWon?{kind:T.kind,color:T.color,name:T.n,near:1}:big?{kind:P.kind,color:P.color,name:P.n,big:1,near:P.state==="fight"?1:clamp((NOW()-P.wk[0])/(P.bossW-P.wk[0]),0,1)*.75}:null,lanterns:clamp(G.pass.have/G.pass.need,0,1),storm:G.season==="on"&&!G.trialWon&&dayNo(G.trial.w,NOW())>=4,covered:!!panel&&innerWidth<900});
+ World.set({leg,yr:on?clamp(leg/52,0,1):G.season==="after"?1:0,mix:on?clamp((new Date(Math.max(w0,m0)).getDate()-1)/30,0,1)*.5:0,region:G.region,fest:festNow(),hour:h.getHours()+h.getMinutes()/60,members:[S.uid,...G.ids.filter(u=>u!==S.uid)].slice(0,12).map(look),builds:new Set(Object.keys(BUILDS).filter(b=>G.build[b].at)),sup:G.sup,unity:G.uniNow.part,slain:G.fit?!!G.boss?.won:G.trialWon&&(T.mini||T.boss),boss:G.fit?(G.season==="on"&&G.boss?.state==="fight"?{kind:G.boss.kind,color:G.boss.color,name:G.boss.n,big:G.boss.maj?1:0,near:G.boss.maj?clamp((NOW()-G.boss.from)/(G.boss.end-G.boss.from),0,1)*.5+.5:1}:null):T.mini&&!G.trialWon?{kind:T.kind,color:T.color,name:T.n,near:1}:big?{kind:P.kind,color:P.color,name:P.n,big:1,near:P.state==="fight"?1:clamp((NOW()-P.wk[0])/(P.bossW-P.wk[0]),0,1)*.75}:null,lanterns:clamp(G.pass.have/G.pass.need,0,1),storm:G.season==="on"&&!G.trialWon&&dayNo(G.trial.w,NOW())>=4,covered:!!panel&&innerWidth<900});
 }
 function hud(){
- const u=S.uid,sp=G.earned(u),l=G.level(u),L=LANDS[G.region],unread=inboxOf().filter(e=>e.at>(mem(u).readAt||0)).length+G.rewards.length,t=G.trial,due=G.goalsOf(u).some(g=>G.pct(g)<100&&!G.logs.some(x=>x.uid===u&&x.g===g.id&&mid(x.at)===mid(NOW())));
+ const u=S.uid,sp=G.earned(u),l=G.level(u),L=LANDS[G.region],unread=inboxOf().filter(e=>e.at>(mem(u).readAt||0)).length+G.rewards.length,t=G.trial,due=G.fit?G.season==="on"&&!myDays()[keyOf(NOW())]:G.goalsOf(u).some(g=>G.pct(g)<100&&!G.logs.some(x=>x.uid===u&&x.g===g.id&&mid(x.at)===mid(NOW())));
  const until=Math.ceil((OPEN-NOW())/DAY);
  $("#hud").innerHTML=`<div class="r sp"><button class="me" data-a="tab" data-v="me" aria-label="My profile">${face(u)}<div><div class="r" style="gap:7px"><span class="num" style="font-size:20px">Level ${l}</span><span class="s">${ic("fire","width:16px;height:16px;vertical-align:-3px;color:var(--fire)")} ${G.streak(u)}</span></div><div class="lv"><i style="width:${(sp-levelAt(l))/(levelAt(l+1)-levelAt(l))*100}%"></i></div></div></button>
  <button class="c hubt" data-a="crews" aria-label="Switch crew"><div class="num" style="font-size:clamp(17px,4.7vw,24px);white-space:nowrap">${G.season==="before"?W.base:L.n}</div><div class="s" style="font-weight:700">${G.season==="before"?`${until} day${until===1?"":"s"} to go`:G.season==="after"?"Journey complete":`Day ${G.day}`}${myCrews.length>1?" "+ic("swap","width:15px;height:15px;vertical-align:-2px"):""}</div></button>
  <button class="ic" data-a="tab" data-v="inbox" aria-label="Inbox and rewards">${ic("bell")}${unread?`<span class="dot">${unread}</span>`:""}</button></div>
- <div class="sup" role="group" aria-label="Camp supplies">${Object.keys(SUPPLY).map(k=>`<div class="${G.sup[k]<22?"low":""}"><div class="r" style="gap:5px;color:${HUE[k]}">${ic("s_"+k,"width:18px;height:18px")}<span class="num" style="color:var(--frost)">${Math.round(G.sup[k])}</span><span class="s m">${k==="fire"?W.wood:SUPPLY[k][0].split(" ")[0]}</span></div><div class="lv"><i style="width:${G.sup[k]}%;background:${HUE[k]}"></i></div></div>`).join("")}</div>
+ ${G.fit?fitSup()+fitPair():`<div class="sup" role="group" aria-label="Camp supplies">${Object.keys(SUPPLY).map(k=>`<div class="${G.sup[k]<22?"low":""}"><div class="r" style="gap:5px;color:${HUE[k]}">${ic("s_"+k,"width:18px;height:18px")}<span class="num" style="color:var(--frost)">${Math.round(G.sup[k])}</span><span class="s m">${k==="fire"?W.wood:SUPPLY[k][0].split(" ")[0]}</span></div><div class="lv"><i style="width:${G.sup[k]}%;background:${HUE[k]}"></i></div></div>`).join("")}</div>
  <div class="pair"><button class="trial ${G.trialWon?"ok":""}" data-a="tab" data-v="camp" ${(t.mini||t.boss)&&!G.trialWon?`style="background:#7a1f35"`:""}>${ic(G.trialWon?"check":t.mini||t.boss?W.ei:"flag")}<div class="f"><b>${t.n}</b><div class="s">${G.trialWon?t.mini||t.boss?W.Beat:wd("Trial")+" beaten":`${t.have} of ${t.need} ${t.goal}`}</div></div></button>
- ${(()=>{const p=G.push;if(p&&G.season==="on"&&p.state==="build")return `<button class="trial leg" data-a="tab" data-v="camp">${ic(W.ci,"color:var(--gold)")}<div class="f"><b>${W.chest}</b><div class="lv" style="width:100%"><i style="width:${p.prep/80*100}%;background:var(--gold)"></i></div></div></button>`;const i=G.nextLegend;if(i<0)return `<button class="trial ok" data-a="tab" data-v="legend">${ic("crown")}<b>${W.legends}: all won</b></button>`;const L=LEGENDS[i];return `<button class="trial leg" data-a="tab" data-v="legend">${ic("crown","color:var(--gold)")}<div class="f"><b>${L[0]}</b><div class="lv" style="width:100%"><i style="width:${G.uni/L[2]*100}%;background:var(--gold)"></i></div></div></button>`})()}</div>`;
+ ${(()=>{const p=G.push;if(p&&G.season==="on"&&p.state==="build")return `<button class="trial leg" data-a="tab" data-v="camp">${ic(W.ci,"color:var(--gold)")}<div class="f"><b>${W.chest}</b><div class="lv" style="width:100%"><i style="width:${p.prep/80*100}%;background:var(--gold)"></i></div></div></button>`;const i=G.nextLegend;if(i<0)return `<button class="trial ok" data-a="tab" data-v="legend">${ic("crown")}<b>${W.legends}: all won</b></button>`;const L=LEGENDS[i];return `<button class="trial leg" data-a="tab" data-v="legend">${ic("crown","color:var(--gold)")}<div class="f"><b>${L[0]}</b><div class="lv" style="width:100%"><i style="width:${G.uni/L[2]*100}%;background:var(--gold)"></i></div></div></button>`})()}</div>`}`;
  {const x=G.event,b=G.bdToday.filter(q=>q!==u),t=vetDay()&&G.vets.length?["star",`Veterans Day: thank you, ${names(G.vets.map(q=>q===u?"you":esc(mem(q).name)))}`]:G.bdToday.includes(u)?["cake","Happy birthday!"]:b.length?["cake",`It's ${names(b.map(q=>esc(mem(q).name)))}'s birthday`]:x?["gift",`${x.E.n}: ${x.won?"crew goal done":`${Math.min(x.have,x.need)} of ${x.need} ${x.E.tok}`}`]:null;
   if(t)$("#hud").insertAdjacentHTML("beforeend",`<button class="fest" data-a="tab" data-v="season" style="--fc:${x&&!b.length?x.E.c:"#ffd45a"}">${ic(t[0],"width:19px;height:19px")}<span>${t[1]}</span></button>`)}
  if(!DEMO&&(unsaved||(S.anonymous&&G.count(S.uid)>0)))$("#hud").insertAdjacentHTML("beforeend",unsaved?`<div class="warn">${ic("bell")} <span class="f">Waiting to upload. Safe on this phone.</span></div>`:`<button class="warn" data-a="bannerin">${ic("bell")} <span class="f">Don't lose your progress</span><b>Sign in</b></button>`);
- $("#dock").innerHTML=[["goals","goal","Goals"],["crew","crew","Crew"],["","fire","Check in"],["camp","camp",W.Camp],["log","log","Journal"]].map(([v,i,n])=>v?`<button data-a="tab" data-v="${v}" class="${panel===v?"on":""}">${ic(i)}${n}</button>`:`<button class="fire ${due?"due":""}" data-a="checkin">${ic(i)}${n}</button>`).join("");
+ $("#dock").innerHTML=[G.fit?["goals","cal","My week"]:["goals","goal","Goals"],["crew","crew","Crew"],["","fire",G.fit?"Add day":"Check in"],["camp","camp",W.Camp],["log","log","Journal"]].map(([v,i,n])=>v?`<button data-a="tab" data-v="${v}" class="${panel===v?"on":""}">${ic(i)}${n}</button>`:`<button class="fire ${due?"due":""}" data-a="checkin">${ic(i)}${n}</button>`).join("");
 }
 function tab(v){
  snd.tap();panel=v&&v===panel?"":v;$("#panel").classList.toggle("on",!!panel);World&&World.side(panel?460:0);if(panel){drawPanel();$("#panel").scrollTop=0}
  if(panel==="inbox")S.saveMember(code,{readAt:NOW()});if(v!=="legend")lsel=[];hud();stage();
 }
-const drawPanel=()=>{const a=document.activeElement;if($("#panel").contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))return;$("#panel").innerHTML=`<button class="x" data-a="tab" data-v="" aria-label="Close">${ic("x")}</button><div class="gap">${{goals:goalsP,crew:crewP,camp:campP,log:logP,me:meP,inbox:inboxP,legend:legendP,wear:wearP,season:seasonP}[panel]()}</div>`;after()};
+const drawPanel=()=>{const a=document.activeElement;if($("#panel").contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))return;$("#panel").innerHTML=`<button class="x" data-a="tab" data-v="" aria-label="Close">${ic("x")}</button><div class="gap">${{goals:G.fit?fitWeekP:goalsP,crew:crewP,camp:campP,log:logP,me:meP,inbox:inboxP,legend:legendP,wear:wearP,season:seasonP}[panel]()}</div>`;after()};
 
 /* ---------- wardrobe and legends ---------- */
 let wslot="outfit",wsel="",lsel=[];
@@ -1489,14 +1802,14 @@ function wearP(){
 let lst="",lfull="";
 function legendP(){
  const n=G.nextLegend<0?LEGENDS.length-1:G.nextLegend,U=G.uniNow,st=lst||pref(),max=LEGENDS[5][2],i=lsel.length?lsel[0]:n,L=LEGENDS[i],miss=U.list.filter(x=>x.p<.999);
- return `<h2>${W.legends}</h2><p>${W.best} It only unlocks when <b>everyone</b> in the crew keeps up with their own plan for the week.</p>
+ return `<h2>${W.legends}</h2><p>${W.best} It only unlocks when <b>everyone</b> in the crew ${G.fit?"reaches 50 points in the same week":"keeps up with their own plan for the week"}.</p>
  <div id="turn" class="turn big ${G.legendOpen(i)?"":"far"}" data-i="${i}" data-st="${st}" data-full="${lfull}"></div>
  <div class="r sp"><div><h2>${L[0]}</h2><div class="m">${G.legendOpen(i)?"Unlocked for the whole crew":`${Math.min(G.uni,L[2])} of ${L[2]} ${W.unity}`}</div></div><button class="sm line" data-a="lfull">${lfull?"Show up to here":"Show the full set"}</button></div>
  <div class="seg">${Object.entries(STYLES).map(([k,x])=>`<button class="sm ${k===st?"on":""}" data-a="lst" data-v="${k}">${{r:W.tab[0],s:W.tab[1],w:W.tab[2]}[k]}</button>`).join("")}</div>
  <div class="track"><div class="rail"><i style="width:${(()=>{let p=0;for(let k=0;k<6;k++){const a=k?LEGENDS[k-1][2]:0,b=LEGENDS[k][2];p+=clamp((G.uni-a)/(b-a),0,1)/6}return p*100})()}%"></i></div>${LEGENDS.map((x,k)=>`<button data-a="lsel" data-v="${k}" class="${k===i?"on":""} ${G.legendOpen(k)?"won":""}" aria-label="${x[0]}, ${x[2]} weeks">${thumb(x[3]["rsw".indexOf(st)])}<b>${x[2]}</b></button>`).join("")}</div>
  ${G.rewards.filter(r=>r.legend).map(r=>`<button class="sun" data-a="chest" data-v="${r.k}">Choose from: ${r.title}</button>`).join("")}
  <div class="card"><h3>${U.ok?"Full crew this week. Everyone did it!":G.season==="before"?W.unity[0].toUpperCase()+W.unity.slice(1)+" start January 1":"This week"}</h3>${U.list.map(({u,p})=>`<div class="r">${face(u)}<div class="f"><div class="r sp"><b>${nm(u)}</b><span class="s">${p>=.999?"On point":Math.round(p*100)+"%"}</span></div>${bar(p*100,p>=.999?"var(--gold)":"var(--fire)")}</div>${p<.999&&u!==S.uid?`<button class="sm line" data-a="msg" data-v="${esc(u)}">Nudge</button>`:""}</div>`).join("")}
- ${!U.ok&&U.list.length?`<p class="s">${miss.length===1?`Waiting on ${nm(miss[0].u)}.`:`${miss.length} people still to go.`} ${W.circle} glows brighter as you get closer.</p>`:""}<p class="s m">On point means about three quarters of your own plan. Weeks don't have to be in a row, and a missed week never takes anything away. People who are resting, or haven't been here in 3 weeks, aren't counted.</p></div>`;
+ ${!U.ok&&U.list.length?`<p class="s">${miss.length===1?`Waiting on ${nm(miss[0].u)}.`:`${miss.length} people still to go.`} ${W.circle} glows brighter as you get closer.</p>`:""}<p class="s m">${G.fit?"On point means 50 points.":"On point means about three quarters of your own plan."} Weeks don't have to be in a row, and a missed week never takes anything away. People who are ${G.fit?"on a week off":"resting"}, or haven't been here in 3 weeks, aren't counted.</p></div>`;
 }
 /* ---------- panels ---------- */
 function goalCard(g){
@@ -1511,23 +1824,23 @@ function goalCard(g){
 const goalsP=()=>{const a=G.own(S.uid),c=D.goals.filter(g=>g.coop);return `<h2>Goals</h2><button class="go" data-a="newgoal">Add a goal</button>${a.map(goalCard).join("")||`<p class="m">Pick one real thing you want this year. It powers your character.</p>`}<h2>Crew goals</h2>${c.map(goalCard).join("")||`<p class="m">Nothing shared yet. Add a goal and choose "Whole crew" so everyone's check-ins count toward it.</p>`}${(()=>{const x=(D.raw?.goals||[]).filter(g=>g.deleted&&g.ownerUid===S.uid);return x.length?`<h3>Removed goals</h3>${x.map(g=>`<div class="card r" style="display:flex"><span class="f">${esc(g.title)}</span><button class="sm line" data-a="undel" data-v="${esc(g.id)}">Bring back</button></div>`).join("")}`:""})()}`};
 function crewP(){
  const riv=D.group.mode==="rival",ids=[...G.ids];if(riv)ids.sort((a,b)=>G.score(b)-G.score(a));const E=G.teamScore("ember"),F=G.teamScore("frost");
- return `<h2>Crew</h2><div class="card r" style="display:flex"><div class="f"><h3>${esc(D.group.name)}</h3><div class="s m">${SKINS[SKIN].name} · ${G.ids.length} ${G.ids.length===1?"person":"people"}</div></div><button class="sm sun" data-a="crews">${ic("swap","width:18px;height:18px")} Switch crew</button></div><button class="go" data-a="invite">Invite someone</button><button class="line" data-a="standing">Text the crew this week's standing</button><button class="sun" data-a="tab" data-v="legend">${ic("crown")} ${W.legends}</button>
- <div class="card"><h3>How you play</h3><div class="seg"><button class="${riv?"":"on"}" data-a="mode" data-v="coop">All together</button><button class="${riv?"on":""}" data-a="mode" data-v="rival">Friendly competition</button></div><p class="s m">${riv?"Scores reset every Monday. You're scored on your own plan, so 3 walks out of 3 beats 4 workouts out of 6. Last week's winner wears the crown. ${W.Camp} supplies are still shared.":`Everyone shares ${W.camp} and wins or struggles together.`}</p>
+ return `<h2>Crew</h2><div class="card r" style="display:flex"><div class="f"><h3>${esc(D.group.name)}</h3><div class="s m">${SKINS[SKIN].name} · ${G.fit?"Fitness · ":""}${G.ids.length} ${G.ids.length===1?"person":"people"}</div></div><button class="sm sun" data-a="crews">${ic("swap","width:18px;height:18px")} Switch crew</button></div><button class="go" data-a="invite">Invite someone</button><button class="line" data-a="standing">Text the crew this week's standing</button><button class="sun" data-a="tab" data-v="legend">${ic("crown")} ${W.legends}</button>
+ <div class="card"><h3>How you play</h3><div class="seg"><button class="${riv?"":"on"}" data-a="mode" data-v="coop">All together</button><button class="${riv?"on":""}" data-a="mode" data-v="rival">Friendly competition</button></div><p class="s m">${G.fit?(riv?"Points reset every Monday and everyone is scored the same way. Last week's top scorer wears the crown. The boss is still shared.":"Same targets for everyone. Every point helps the crew beat the monthly boss."):riv?"Scores reset every Monday. You're scored on your own plan, so 3 walks out of 3 beats 4 workouts out of 6. Last week's winner wears the crown. ${W.Camp} supplies are still shared.":`Everyone shares ${W.camp} and wins or struggles together.`}</p>
  ${riv&&G.ids.length>1?`<div class="r sp num" style="font-size:24px"><span style="color:var(--rose)">Ember ${E}</span><span style="color:var(--water)">${F} Frost</span></div><div class="bar" style="background:var(--water)"><i style="width:${E+F?E/(E+F)*100:50}%;background:var(--fire);border-radius:0"></i></div><button class="sm line" data-a="team">Switch my team</button>`:""}</div>
- ${ids.map((u,i)=>`<button class="card r" style="display:flex;text-align:left" data-a="who" data-v="${esc(u)}">${riv?`<span class="num" style="font-size:26px;width:20px">${i+1}</span>`:""}${face(u)}<div class="f"><h3>${nm(u)}</h3><div class="s m">${CONDS[G.cond(u)][0]} · level ${G.level(u)} · ${G.streak(u)}-week streak</div></div>${riv?`<span class="num" style="font-size:28px;color:var(--sun)">${G.score(u)}</span>`:""}</button>`).join("")}
- <div class="card"><h3>${W.Guides}</h3><p class="s m">Each person gets someone to look up to and lean on. Check in on a day your ${W.guide} already has and you get 10 bonus ${W.sparks}.</p>${G.ids.map(u=>`<div class="r">${face(u)}<div class="f"><b>${nm(u)}</b><div class="s m">${G.guide(u)?W.guide+": "+nm(G.guide(u)):`no ${W.guide} yet`}</div></div></div>`).join("")}<div class="two"><button class="line" data-a="shuffle" ${G.ids.length<2?"disabled":""}>Shuffle</button><button class="line" data-a="assign">Choose</button></div></div>${(()=>{const x=D.group.createdBy===S.uid?Object.entries(D.raw?.members||{}).filter(([u,m])=>m.gone):[];return x.length?`<h3>Removed people</h3>${x.map(([u,m])=>`<div class="card r" style="display:flex"><span class="f">${esc(m.name)}</span><button class="sm line" data-a="ungone" data-v="${esc(u)}">Bring back</button></div>`).join("")}`:""})()}`;
+ ${G.fit?fitCrew(ids,riv):ids.map((u,i)=>`<button class="card r" style="display:flex;text-align:left" data-a="who" data-v="${esc(u)}">${riv?`<span class="num" style="font-size:26px;width:20px">${i+1}</span>`:""}${face(u)}<div class="f"><h3>${nm(u)}</h3><div class="s m">${CONDS[G.cond(u)][0]} · level ${G.level(u)} · ${G.streak(u)}-week streak</div></div>${riv?`<span class="num" style="font-size:28px;color:var(--sun)">${G.score(u)}</span>`:""}</button>`).join("")}
+ <div class="card"><h3>${W.Guides}</h3><p class="s m">Each person gets someone to look up to and lean on.${G.fit?"":` Check in on a day your ${W.guide} already has and you get 10 bonus ${W.sparks}.`}</p>${G.ids.map(u=>`<div class="r">${face(u)}<div class="f"><b>${nm(u)}</b><div class="s m">${G.guide(u)?W.guide+": "+nm(G.guide(u)):`no ${W.guide} yet`}</div></div></div>`).join("")}<div class="two"><button class="line" data-a="shuffle" ${G.ids.length<2?"disabled":""}>Shuffle</button><button class="line" data-a="assign">Choose</button></div></div>${(()=>{const x=D.group.createdBy===S.uid?Object.entries(D.raw?.members||{}).filter(([u,m])=>m.gone):[];return x.length?`<h3>Removed people</h3>${x.map(([u,m])=>`<div class="card r" style="display:flex"><span class="f">${esc(m.name)}</span><button class="sm line" data-a="ungone" data-v="${esc(u)}">Bring back</button></div>`).join("")}`:""})()}`;
 }
 function campP(){
  const t=G.trial,b=G.bag(S.uid),sp=G.sparks(S.uid),hit=t.hit&&!G.trialWon;
- return `<h2>${G.season==="before"?W.base:LANDS[G.region].n}</h2>
+ return `${G.fit?fitCampP():`<h2>${G.season==="before"?W.base:LANDS[G.region].n}</h2>
  <button class="line" data-a="tab" data-v="season">${ic("cal","width:20px;height:20px")} Holidays and birthdays</button>
  ${pushCard()}
  <div class="card" style="${G.trialWon?"background:#5f5220":""}"><div class="r sp"><h3>${t.boss?W.boss:t.mini?W.mini:"This week"}: ${t.n}</h3><span class="num" style="font-size:24px">${Math.min(t.have,t.need)}/${t.need}</span></div><p>${t.d}</p>${bar(t.have/t.need*100,"var(--sun)")}<p class="s m">${G.trialWon?"Beaten. You're safe this week.":hit?`Until it's beaten, ${SUPPLY[t.hit][0].toLowerCase()} runs out faster.`:t.boss?`Everyone needs to check in. You win at 80 ${W.power}.`:"Everyone gets a reward."}</p>${G.rewards.some(r=>r.k===t.k)?`<button class="sun" data-a="chest" data-v="${esc(t.k)}">Open your reward</button>`:""}</div>
- ${G.season==="on"?`<div class="card"><h3>The ${W.road} to ${G.region<11?LANDS[G.region+1].n:W.end}</h3>${bar(G.pass.have/G.pass.need*100,"var(--water)")}<p class="s m">${G.pass.have>=G.pass.need?`Every ${W.lantern} is lit. The ${RELICS[G.region]} is yours.`:`${G.pass.need-G.pass.have} more check-ins this month to light every ${W.lantern} and win the ${RELICS[G.region]}.`}</p></div>`:""}
+ ${G.season==="on"?`<div class="card"><h3>The ${W.road} to ${G.region<11?LANDS[G.region+1].n:W.end}</h3>${bar(G.pass.have/G.pass.need*100,"var(--water)")}<p class="s m">${G.pass.have>=G.pass.need?`Every ${W.lantern} is lit. The ${RELICS[G.region]} is yours.`:`${G.pass.need-G.pass.have} more check-ins this month to light every ${W.lantern} and win the ${RELICS[G.region]}.`}</p></div>`:""}`}
  <div class="r sp"><h2>${W.build}</h2><span class="pill" style="color:var(--sun)">${ic("spark","width:17px;height:17px")} ${sp} ${W.sparks}</span></div>
- ${Object.entries(BUILDS).map(([k,[n,c,d]])=>{const x=G.build[k],left=c-x.n;return `<div class="card"><div class="r"><div class="f"><h3>${n}</h3><div class="s m">${d}</div></div>${x.at?`<span class="pill" style="background:var(--sun);color:#2d1f00">Built</span>`:`<button class="sm sun" data-a="build" data-v="${k}" ${sp<1?"disabled":""}>Give ${Math.min(50,sp,left)||50}</button>`}</div>${x.at?"":bar(x.n/c*100,"var(--sun)")+`<div class="s m">${x.n} of ${c}</div>`}</div>`}).join("")}
- <h2>${W.bag}</h2><div class="two">${Object.entries(ITEMS).map(([k,[n,d]])=>`<div class="card ${b[k]?"":"off"}" style="align-content:space-between"><div class="r sp" style="color:var(--sun)">${ic(k,"width:30px;height:30px")}<span class="num" style="font-size:24px">${b[k]}</span></div><div><b>${n}</b><div class="s m">${d}</div></div>${b[k]?`<button class="sm sun" data-a="use" data-v="${k}">Use</button>`:""}</div>`).join("")}</div>
- <h2>${W.relics}</h2><div class="three">${G.relics.map(r=>`<div class="card c ${r.won?"":"off"}" style="gap:4px;padding:12px 5px"><div style="color:${r.won?"var(--sun)":"inherit"}">${ic("cup","width:32px;height:32px")}</div><b class="s">${r.won?r.n:LANDS[r.m].n}</b></div>`).join("")}</div>`;
+ ${Object.entries(BUILDS).map(([k,[n,c,d]])=>{const x=G.build[k],left=c-x.n;return `<div class="card"><div class="r"><div class="f"><h3>${n}</h3><div class="s m">${G.fit?(k==="beacon"?d:"A new landmark for your camp"):d}</div></div>${x.at?`<span class="pill" style="background:var(--sun);color:#2d1f00">Built</span>`:`<button class="sm sun" data-a="build" data-v="${k}" ${sp<1?"disabled":""}>Give ${Math.min(50,sp,left)||50}</button>`}</div>${x.at?"":bar(x.n/c*100,"var(--sun)")+`<div class="s m">${x.n} of ${c}</div>`}</div>`}).join("")}
+ ${G.fit?"":`<h2>${W.bag}</h2><div class="two">${Object.entries(ITEMS).map(([k,[n,d]])=>`<div class="card ${b[k]?"":"off"}" style="align-content:space-between"><div class="r sp" style="color:var(--sun)">${ic(k,"width:30px;height:30px")}<span class="num" style="font-size:24px">${b[k]}</span></div><div><b>${n}</b><div class="s m">${d}</div></div>${b[k]?`<button class="sm sun" data-a="use" data-v="${k}">Use</button>`:""}</div>`).join("")}</div>
+ <h2>${W.relics}</h2><div class="three">${G.relics.map(r=>`<div class="card c ${r.won?"":"off"}" style="gap:4px;padding:12px 5px"><div style="color:${r.won?"var(--sun)":"inherit"}">${ic("cup","width:32px;height:32px")}</div><b class="s">${r.won?r.n:LANDS[r.m].n}</b></div>`).join("")}</div>`}`;
 }
 const VIBE={great:"Great",good:"Good",hard:"Hard"},CHEERS=[["fire","Fire"],["heart","Love"],["spark","Wow"]];
 function logP(){
@@ -1540,19 +1853,19 @@ function logP(){
   else if(e.t==="msg")x=`<b>${nm(e.uid)}</b> to <b>${nm(e.to)}</b><p style="margin-top:5px;font-size:17px">${esc(e.text)}</p>${e.treat?`<p class="s" style="color:var(--sun)">${ic("gift","width:16px;height:16px;vertical-align:-3px")} ${esc(e.treat)}</p>`:""}`;
   else x=e.gear?`<b>${nm(e.uid)}</b> earned the <b>${esc(GEAR[e.gear]?.[0]||"new gear")}</b>`:`<b>${nm(e.uid)}</b> ${/^ms/.test(e.k)?"finished a goal":/^pass/.test(e.k)?"found the "+(RELICS[+e.k.split("-")[2]]||W.relic):/^boss/.test(e.k)?"helped the crew win: "+SKINS[SKIN].bosses[(+e.k.split("-")[1]-1)/2]?.[0]:`claimed a ${W.trial} reward`}`;
   const re=G.all.filter(r=>r.t==="re"&&r.ref===e.id);
-  return h+`<div class="card"><div class="r" style="align-items:flex-start">${face(e.uid)}<div class="f">${x}</div></div>${e.t==="log"?`<div class="r" style="gap:6px">${CHEERS.map(([k,n])=>{const c=re.filter(r=>r.e===k),m=c.some(r=>r.uid===S.uid);return `<button class="sm ${m?"sun":"line"}" aria-label="${n}" data-a="react" data-v="${esc(e.id)}" data-e="${k}">${ic(k,"width:18px;height:18px")} ${c.length||""}</button>`}).join("")}${e.uid===S.uid&&!e.old&&NOW()-e.at<2*DAY?`<button class="sm line" data-a="undo" data-v="${esc(e.id)}" style="margin-left:auto">Undo</button>`:""}</div>`:""}</div>`}).join("")||`<p class="m">Check-ins and messages will show up here.</p>`}`;
+  return h+`<div class="card"><div class="r" style="align-items:flex-start">${face(e.uid)}<div class="f">${x}</div></div>${e.t==="log"?`<div class="r" style="gap:6px">${CHEERS.map(([k,n])=>{const c=re.filter(r=>r.e===k),m=c.some(r=>r.uid===S.uid);return `<button class="sm ${m?"sun":"line"}" aria-label="${n}" data-a="react" data-v="${esc(e.id)}" data-e="${k}">${ic(k,"width:18px;height:18px")} ${c.length||""}</button>`}).join("")}${e.uid===S.uid&&!e.old&&NOW()-e.at<2*DAY?`<button class="sm line" data-a="undo" data-v="${esc(e.id)}" style="margin-left:auto">Undo</button>`:""}</div>`:""}</div>`}).join("")||`<p class="m">${G.fit?"Messages, new gear and camp projects":"Check-ins and messages"} will show up here.</p>`}`;
 }
 const gbtn=t=>`<button type="button" class="ggl" data-a="google"><svg viewBox="0 0 48 48" width="22" height="22" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.700 1.200 9.200 3.600l6.900-6.900C35.900 2.400 30.500 0 24 0 14.600 0 6.500 5.400 2.600 13.200l8 6.200C12.400 13.700 17.700 9.500 24 9.500z"/><path fill="#4285F4" d="M47 24.600c0-1.600-.2-3.100-.4-4.600H24v9h12.900c-.6 3-2.300 5.500-4.800 7.200l7.700 6C44.400 38 47 31.900 47 24.600z"/><path fill="#FBBC05" d="M10.500 28.600a14.500 14.500 0 0 1 0-9.200l-8-6.200a24 24 0 0 0 0 21.600z"/><path fill="#34A853" d="M24 48c6.500 0 11.900-2.100 15.900-5.800l-7.700-6c-2.200 1.500-4.900 2.300-8.200 2.300-6.300 0-11.600-4.200-13.500-9.900l-8 6.200C6.500 42.600 14.600 48 24 48z"/></svg>${t}</button>`,gcard=(t,d)=>`<div class="card"><h3>${t}</h3><p class="s m">${d}</p>${gbtn("Sign in with Google")}</div>`;
 const inboxOf=()=>G.all.filter(e=>e.to===S.uid&&e.uid!==S.uid&&(e.t==="msg"||e.t==="use")&&!sealed(e)).reverse();
 const inboxP=()=>`<h2>Rewards and messages</h2>${G.rewards.map(r=>`<div class="card r" style="display:flex;background:#5f5220"><div class="f"><h3>${esc(r.title)}</h3><div class="s">${esc(r.sub)}</div></div><button class="sun" data-a="chest" data-v="${esc(r.k)}">Open</button></div>`).join("")}${inboxOf().slice(0,30).map(e=>`<div class="card"><div class="r">${face(e.uid)}<div class="f"><b>${nm(e.uid)}</b><div>${e.t==="msg"?esc(e.text)+(e.treat?`<div class="s" style="color:var(--sun)">Their gift to you: ${esc(e.treat)}</div>`:""):e.item==="soup"?`brought you ${ITEMS.soup[0].toLowerCase()}. +25`:`got you with a ${ITEMS.snowball[0].toLowerCase()}. Check in to shake it off`}</div><div class="s m">${ago(e.at)}</div></div></div><button class="sm line" data-a="msg" data-v="${esc(e.uid)}">Reply</button></div>`).join("")||`<p class="m">No messages yet.</p>`}`;
 function meP(){
  const u=S.uid,m=mem(u),l=G.level(u),rest=G.resting(u),days=new Map;G.logs.filter(x=>x.uid===u).forEach(x=>{const k=keyOf(x.at);days.set(k,(days.get(k)||0)+1)});
- return `<div class="r">${face(u,"xl")}<div class="f"><h2>${esc(m.name)}</h2><b style="color:${CK[G.cond(u)]}">${CONDS[G.cond(u)][0]}</b><div class="s m">${CONDS[G.cond(u)][1]}</div></div></div><button class="sun" data-a="tab" data-v="wear">Open my ${W.ward}</button>
- <div class="three c">${[[G.logs.filter(x=>x.uid===u).length,"check-ins"],[G.streak(u),"week streak"],[G.earned(u),W.sparks+" earned"]].map(([n,t])=>`<div class="card" style="gap:2px"><div class="num" style="font-size:30px">${num(n)}</div><div class="s m">${t}</div></div>`).join("")}</div>
- <div class="card"><h3>My ${YEAR}</h3><div class="year" role="img" aria-label="${days.size} days with a check-in">${Array.from({length:12},(_,a)=>Array.from({length:31},(_,b)=>{const d=new Date(YEAR,a,b+1);if(d.getMonth()!==a)return `<i class="no"></i>`;const c=days.get(keyOf(d));return `<i class="${c>1?"hh":c?"h":""}"></i>`}).join("")).join("")}</div><div class="s m">One row per month. Lit squares are days you showed up.</div></div>
+ return `<div class="r">${face(u,"xl")}<div class="f"><h2>${esc(m.name)}</h2><b style="color:${CK[G.cond(u)]}">${CONDS[G.cond(u)][0]}</b><div class="s m">${condText(u)}</div></div></div><button class="sun" data-a="tab" data-v="wear">Open my ${W.ward}</button>
+ <div class="three c">${[[G.logs.filter(x=>x.uid===u).length,G.fit?"days logged":"check-ins"],[G.streak(u),"week streak"],[G.earned(u),W.sparks+" earned"]].map(([n,t])=>`<div class="card" style="gap:2px"><div class="num" style="font-size:30px">${num(n)}</div><div class="s m">${t}</div></div>`).join("")}</div>
+ <div class="card"><h3>My ${YEAR}</h3><div class="year" role="img" aria-label="${days.size} days ${G.fit?"logged":"with a check-in"}">${Array.from({length:12},(_,a)=>Array.from({length:31},(_,b)=>{const d=new Date(YEAR,a,b+1);if(d.getMonth()!==a)return `<i class="no"></i>`;const c=days.get(keyOf(d));return `<i class="${c>1?"hh":c?"h":""}"></i>`}).join("")).join("")}</div><div class="s m">One row per month. Lit squares are days you ${G.fit?"logged":"showed up"}.</div></div>
  ${aboutCard()}
- <h2>Achievements</h2><p class="m">Each one opens a ${W.box} with three pieces of gear to choose from.</p>${ACH.map(([k,n,d,slot,f])=>{const[a,b]=f(G,u),w=G.claimed("ach-"+k);return `<div class="card r" style="display:flex">${ic(w?"check":"cup",`width:30px;height:30px;color:${w?"var(--food)":"var(--gold)"}`)}<div class="f"><div class="r sp"><b>${wd(n)}</b><span class="s m">${SLOTS[slot]}</span></div><div class="s m">${wd(d)}</div>${w?"":bar(a/b*100,"var(--gold)")}</div>${!w&&a>=b?`<button class="sm sun" data-a="chest" data-v="ach-${k}">Open</button>`:""}</div>`}).join("")}
- <div class="card"><h3>Need a break?</h3><p class="s m">Sick, travelling or worn out. Resting pauses your ${W.vit} and protects your streak for a week.</p><button class="line" data-a="rest">${rest?"I'm back":"Rest for 7 days"}</button></div>
+ <h2>Achievements</h2><p class="m">Each one opens a ${W.box} with three pieces of gear to choose from.</p>${(G.ach||ACH).map(([k,n,d,slot,f])=>{const[a,b]=f(G,u),w=G.claimed("ach-"+k);return `<div class="card r" style="display:flex">${ic(w?"check":"cup",`width:30px;height:30px;color:${w?"var(--food)":"var(--gold)"}`)}<div class="f"><div class="r sp"><b>${wd(n)}</b><span class="s m">${SLOTS[slot]}</span></div><div class="s m">${wd(d)}</div>${w?"":bar(a/b*100,"var(--gold)")}</div>${!w&&a>=b?`<button class="sm sun" data-a="chest" data-v="ach-${k}">Open</button>`:""}</div>`}).join("")}
+ ${G.fit?offCard():`<div class="card"><h3>Need a break?</h3><p class="s m">Sick, travelling or worn out. Resting pauses your ${W.vit} and protects your streak for a week.</p><button class="line" data-a="rest">${rest?"I'm back":"Rest for 7 days"}</button></div>`}
  <div class="card"><h3>Letter to December you</h3><p class="s m">Write it now. It opens December 31, ${YEAR}, and only you can read it.</p><button class="line" data-a="letter">${m.sealed?NOW()>=CLOSE?"Open my letter":"Sealed":"Write my letter"}</button></div>
  <div class="card"><h3>Weekly reminder</h3><p class="s m">Adds a repeating check-in to your calendar, so you're reminded even when this is closed.</p><div class="two"><label>Day<select id="rday">${["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"].map((d,i)=>`<option value="${i}">${d}</option>`).join("")}</select></label><label>Time<input id="rtime" type="time" value="18:00"></label></div><button class="line" data-a="ics">Add to my calendar</button></div>
  ${S.email?`<div class="card"><h3>Signed in with Google</h3><p class="s m">${esc(S.email)}. Sign in with it on any device to pick up where you left off.</p><button class="line" data-a="signout">Sign out on this device</button></div>`:gcard("Play on any device","Right now your character lives only in this browser. Sign in and it follows you to any phone or computer.")}
@@ -1566,7 +1879,7 @@ const RK=DEMO?"r27drec":"r2027_recent";let myCrews=ls.get(RK,[]);
 const prevMe=()=>DEMO?null:ls.get(RK,[]).map(r=>Safe.last(r.id)?.members?.[S.uid]).find(x=>x&&x.name)||null;
 async function loadCrews(){const loc=ls.get(RK,[]),cl=S.crews?await S.crews().catch(()=>[]):[],seen=new Set(loc.map(r=>r.id));myCrews=[...loc,...cl.filter(r=>!seen.has(r.id))];return myCrews}
 function crewsP(l){
- const row=r=>{const b=DEMO?null:Safe.last(r.id),th=r.id===code?SKIN:b?.group?.theme,n=r.id===code?G.ids.length:b?Object.values(b.members).filter(m=>!m.gone).length:0,sw=SKINS[th]?.sw,on=r.id===code;return `<button class="crewr ${on?"on":""}" ${on?`data-a="shut"`:`data-a="switch" data-v="${esc(r.id)}"`}><i style="background:${sw?`linear-gradient(100deg,${sw[0]} 0 40%,${sw[1]} 40% 70%,${sw[2]} 70%)`:"#0004"}"></i><span class="f"><b>${esc(on?D.group.name:b?.group?.name||r.name)}</b><span class="s m">${[SKINS[th]?.name,n?`${n} ${n===1?"person":"people"}`:""].filter(Boolean).join(" · ")||r.id}</span></span>${on?`<span class="pill">You're here</span>`:ic("swap","width:20px;height:20px")}</button>`};
+ const row=r=>{const b=DEMO?null:Safe.last(r.id),th=r.id===code?SKIN:b?.group?.theme,n=r.id===code?G.ids.length:b?Object.values(b.members).filter(m=>!m.gone).length:0,sw=SKINS[th]?.sw,on=r.id===code;return `<button class="crewr ${on?"on":""}" ${on?`data-a="shut"`:`data-a="switch" data-v="${esc(r.id)}"`}><i style="background:${sw?`linear-gradient(100deg,${sw[0]} 0 40%,${sw[1]} 40% 70%,${sw[2]} 70%)`:"#0004"}"></i><span class="f"><b>${esc(on?D.group.name:b?.group?.name||r.name)}</b><span class="s m">${[SKINS[th]?.name,isFit(r.id===code?D.group:b?.group)?"Fitness":"",n?`${n} ${n===1?"person":"people"}`:""].filter(Boolean).join(" · ")||r.id}</span></span>${on?`<span class="pill">You're here</span>`:ic("swap","width:20px;height:20px")}</button>`};
  over(head("Your crews")+[...l].sort((a,b)=>(b.id===code)-(a.id===code)).map(row).join("")+`<form class="card" data-f="hop"><b>Join another crew</b><div class="r"><input id="hc" name="code" required maxlength="6" autocapitalize="characters" autocomplete="off" aria-label="Crew code" placeholder="6 letters" style="text-transform:uppercase"><button class="go">Join</button></div></form>${hostOK||DEMO?`<button class="line" data-a="leave">Start a new crew</button>`:""}<p class="s m">Each crew has its own character, goals and progress. Switching never changes anything in the others.</p>`)}
 /* if the new crew can't be opened, stay where we were */
 async function hop(c){
@@ -1588,10 +1901,10 @@ const wrote=(u,kind)=>G.all.some(e=>e.t==="msg"&&e.uid===S.uid&&e.to===u&&e.kind
 const notesHtml=(kind,from,to)=>{const l=G.all.filter(e=>e.t==="msg"&&e.to===S.uid&&e.kind===kind&&!sealed(e)&&(to==null||e.openAt===to));return l.length?`<h3>${l.length===1?"A note":l.length+" notes"} for you</h3>${l.map(e=>`<div class="card"><div class="r">${face(e.uid)}<b class="f">${nm(e.uid)}</b></div><p style="font-size:18px">${esc(e.text)}</p>${e.treat?`<p style="color:var(--sun)">${ic("gift","width:18px;height:18px;vertical-align:-3px")} ${esc(e.treat)}</p>`:""}</div>`).join("")}`:""};
 const line=(ok,t,x)=>`<div class="r">${ic(ok?"check":"star",`width:24px;height:24px;color:${ok?"var(--food)":"var(--gold)"}`)}<div class="f"><b>${t}</b><div class="s m">${x}</div></div></div>`;
 function evCard(x){const E=x.E,vs=G.vets.filter(u=>u!==S.uid),own=G.owned(S.uid),pz=G.prize(E.id),open=G.rewards.filter(r=>r.k.startsWith(x.k+"-"));
- return `<div class="card"><div class="r sp"><h2>${E.n}</h2><span class="s m">${x.state==="on"?`${Math.max(1,Math.ceil((x.end-NOW())/DAY))} day${Math.ceil((x.end-NOW())/DAY)>1?"s":""} left`:"Finished"}</span></div><p>${E.hi}</p>
- ${line(x.won,`${evTitle(E)}: ${Math.min(x.have,x.need)} of ${x.need} ${E.tok}`,`Crew goal. Every check-in this week ${E.vet?"adds a star to the wall":"finds one"}.`)}${bar(x.have/x.need*100,E.c)}
- ${line(x.days>=x.dn,`Show up on 3 days: ${Math.min(x.days,3)} of 3`,"Your own goal. Any check-in counts.")}
- ${line(x.kh>=x.kn,x.kt==="note"?`Leave a note with a check-in`:x.kt==="vets"?`Thank the people who served: ${x.kh} of ${x.kn}`:`Send ${x.kn===1?"a kind message":x.kn+" people a kind message"}: ${x.kh} of ${x.kn}`,x.kt==="vets"?"Notes stay sealed until November 11.":"A few words is plenty.")}
+ return `<div class="card"><div class="r sp"><h2>${E.n}</h2><span class="s m">${x.state==="on"?`${Math.max(1,Math.ceil((x.end-NOW())/DAY))} day${Math.ceil((x.end-NOW())/DAY)>1?"s":""} left`:"Finished"}</span></div><p>${hiText(E)}</p>
+ ${line(x.won,`${evTitle(E)}: ${Math.min(x.have,x.need)} of ${x.need} ${E.tok}`,`Crew goal. Every ${G.fit?"15 points anyone earns":"check-in this week"} ${E.vet?"adds a star to the wall":"finds one"}.`)}${bar(x.have/x.need*100,E.c)}
+ ${line(x.days>=x.dn,`Show up on 3 days: ${Math.min(x.days,3)} of 3`,G.fit?"Your own goal. Any day you log counts, rest days too.":"Your own goal. Any check-in counts.")}
+ ${line(x.kh>=x.kn,x.kt==="note"?`Leave a note with a check-in`:x.kt==="gift"?"A gift from camp":x.kt==="vets"?`Thank the people who served: ${x.kh} of ${x.kn}`:`Send ${x.kn===1?"a kind message":x.kn+" people a kind message"}: ${x.kh} of ${x.kn}`,x.kt==="vets"?"Notes stay sealed until November 11.":x.kt==="gift"?"Nothing to do. It's yours.":"A few words is plenty.")}
  ${E.vet?vs.map(u=>`<button class="${wrote(u,"thanks")?"line":"go"}" data-a="note" data-v="${esc(u)}" data-k="thanks">${wrote(u,"thanks")?`Edit my note to ${nm(u)}`:`Write a thank-you to ${nm(u)}`}</button>`).join(""):x.kt==="msg"&&x.kh<x.kn&&x.state==="on"?`<button class="line" data-a="tab" data-v="crew">Pick someone to message</button>`:""}
  <b>Each goal earns one of these</b><div class="three gearg">${E.items.map(k=>`<div class="fi ${own.has(k)?"won":""}">${thumb(k)}<span>${GEAR[k][0]}</span></div>`).join("")}</div>
  ${pz?`<p>${ic("gift","width:19px;height:19px;vertical-align:-3px;color:var(--gold)")} <b>Crew prize:</b> ${esc(pz)}</p>`:""}${isHost()?`<button class="sm line" data-a="prize" data-v="${E.id}">${pz?"Change the crew prize":"Add a real-life crew prize"}</button>`:""}
@@ -1610,7 +1923,7 @@ function dayCard(){
  if(vetDay()&&G.vets.length){const mine=G.vets.includes(me),r=G.rewards.find(r=>r.honor);h=`<div class="c"><h1>Veterans Day</h1><p>${mine?`Today is yours, ${esc(mem(me).name)}. Thank you for your service.`:`Today we thank ${names(vets.map(u=>esc(mem(u).name)))} for serving.`}</p></div><div class="vets">${G.vets.map(u=>`<div>${doc(u)}<b>${nm(u)}</b></div>`).join("")}</div>${mine?notesHtml("thanks",0):""}${mine&&r?`<button class="sun" data-a="chest" data-v="${r.k}">Open what your crew gave you</button>`:""}${vets.map(u=>`<button class="${wrote(u,"thanks")?"line":"go"}" data-a="note" data-v="${esc(u)}" data-k="thanks">${wrote(u,"thanks")?`${nm(u)} has your note`:`Thank ${nm(u)}`}</button>`).join("")}`}
  else if(G.bdToday.includes(me)){const r=G.rewards.find(r=>r.bday);h=`<div class="c"><h1>Happy birthday, ${esc(mem(me).name)}!</h1></div>${notesHtml("bday",0,mid(NOW()))}${r?`<button class="sun" data-a="chest" data-v="${r.k}">Open your present</button>`:""}`}
  else if(bd.length)h=bd.map(u=>`<div class="c"><h1>It's ${nm(u)}'s birthday</h1><div class="fullp" style="margin:auto">${pic({...look(u),cond:"radiant",gear:{...look(u).gear,hat:"h_bday0",hand:"h_bday1"}},"full")}</div>${G.about(u).wish?`<p>Would love: <b>${esc(G.about(u).wish)}</b></p>`:""}</div><button class="go" data-a="note" data-v="${esc(u)}" data-k="bday">${wrote(u,"bday")?"Edit my note":"Write a birthday note"}</button>`).join("");
- else if(x&&!ls.get(mk,0)){ls.set(mk,1);h=`<div class="c"><h1>${x.E.n}</h1><p>${x.E.hi}</p></div><div class="three gearg">${x.E.items.map(k=>`<div class="fi">${thumb(k)}<span>${GEAR[k][0]}</span></div>`).join("")}</div><p class="c">Three small goals this week, one keepsake for each. They're only around until ${when(x.end-1)}.</p><button class="go" data-a="goseason">See the goals</button>`}
+ else if(x&&!ls.get(mk,0)){ls.set(mk,1);h=`<div class="c"><h1>${x.E.n}</h1><p>${hiText(x.E)}</p></div><div class="three gearg">${x.E.items.map(k=>`<div class="fi">${thumb(k)}<span>${GEAR[k][0]}</span></div>`).join("")}</div><p class="c">Three small goals this week, one keepsake for each. They're only around until ${when(x.end-1)}.</p><button class="go" data-a="goseason">See the goals</button>`}
  if(!h)return false;ls.set(k,1);over(h+`<button class="line" data-a="shut">Close</button>`);vetDay()?tone([[392,0,.5],[523,.35,.5],[659,.7,.9]]):snd.win();return true}
 function safeCard(){
  const n=Object.keys(DEMO?{}:Safe.out(code)).length,b=DEMO?null:Safe.last(code),lost=Object.entries(D.raw?.members||{}).filter(([u,m])=>u!==S.uid&&!m.g&&!m.gone&&!D.alias[u]);
@@ -1624,6 +1937,7 @@ function over(html,dim=true){const o=$("#over");o.className="on"+(dim?" dim":"")
 function shut(){$("#over").className="";$("#over").innerHTML="";World&&World.focus(0)}
 const head=t=>`<div class="r sp"><h2>${t}</h2><button class="line" style="width:44px;padding:0" data-a="shut" aria-label="Close">${ic("x")}</button></div>`;
 function checkIn(){
+ if(G.fit)return fitAdd();
  const a=G.goalsOf(S.uid).filter(g=>G.pct(g)<100);if(!a.length)return goalForm();
  over(head("What did you do?")+((G.trial.mini||G.trial.boss)&&!G.trialWon?`<p class="c" style="color:var(--sun);font-weight:700">${SKIN==="luxe"?"Every check-in helps with":"Every check-in hits"}: ${G.trial.n}</p>`:"")+a.map(g=>{const t=G.logs.some(l=>l.uid===S.uid&&l.g===g.id&&mid(l.at)===mid(NOW()));const id=esc(g.id);
   return `<div class="card"><div class="r sp"><div class="f"><h3>${esc(g.title)}</h3><div class="s m">${g.coop?"Crew goal":"My goal"}${t?" · done today":""}</div>${g.plan&&!t?`<div class="s">Your plan: ${esc(g.plan)}</div>`:""}</div>${g.type==="habit"?`<button class="${t?"line":"go"}" data-a="did" data-v="${id}">${t?"Log again":"I did it"}</button>`:""}</div>
@@ -1661,7 +1975,7 @@ function chest(k){
  over(`<div class="c"><h1>${esc(r.title)}</h1><p>${esc(r.sub)}</p></div><button data-a="openchest" data-v="${esc(k)}" style="background:none" aria-label="Open the ${W.box}">${boxArt()}</button><p class="c m">Tap the ${W.box}</p>`);snd.tap();
 }
 async function openChest(b){
- if(!synced)return toast("Reconnect to open rewards. Your check-ins still count offline");
+ if(!synced)return toast("Reconnect to open rewards. Your progress still counts offline");
  const r=G.rewards.find(x=>x.k===b.dataset.v);if(!r||b.dataset.b)return;b.dataset.b=1;b.querySelector("svg").classList.add("open");snd.chest();buzz([20,60,20,60,120]);
  if(r.slot||r.pick){const opt=r.pick||G.choices(r.slot);if(opt.length)return setTimeout(()=>{World&&World.cheer(S.uid,["#ffd84a","#fff6cf","#ff9a3c"]);choose(r,opt)},calmUI?0:800)}
  if(r.honor){await quick(save({id:"c_"+r.k,at:NOW(),t:"claim",k:r.k,sp:r.sp}));await quick(S.saveMember(code,{gear:{...look(S.uid).gear,outfit:"h_vh0",hat:"h_vh1",back:"h_vh2",hand:"none",aura:"h_vh3"}}));snd.win();return setTimeout(()=>{over(`<div class="c"><h1>Thank you, ${esc(mem(S.uid).name)}</h1><p>For your service, and for being ours.</p></div><div id="turn2" class="turn big"></div>${notesHtml("thanks",EVENTS.find(e=>e.id==="vet").a)}<button class="go" data-a="nextchest">Wear it proudly</button>`);World&&World.turntable($("#turn2"),{...look(S.uid),cond:"strong"})},calmUI?0:750)}
@@ -1672,15 +1986,16 @@ async function openChest(b){
 let csel="";
 function choose(r,opt){
  csel=csel&&opt.includes(csel)?csel:opt[0];const g=GEAR[csel];
- over(`<div class="c"><h2>${/^boss/.test(r.k)?`Choose your ${W.trophy}`:r.legend?`Claim your ${W.legend}`:"Choose your reward"}</h2><p class="m">${esc(r.title)}${r.sp?` · +${r.sp} ${W.sparks}`:""}</p></div><div id="turn2" class="turn"></div><div class="c"><h3>${g[0]}</h3><div class="s m">${SLOTS[g[1]]}, ${STYLES[g[2]].toLowerCase()}</div></div><div class="three gearg">${opt.map(k=>`<button data-a="csel" data-v="${k}" data-k="${esc(r.k)}" class="${k===csel?"on":""} ${GEAR[k][3]>=3?"lg":""}">${thumb(k)}<span>${GEAR[k][0]}</span></button>`).join("")}</div>${r.prize?`<div class="card c"><b>And your crew prize:</b><h3 style="color:var(--sun)">${esc(r.prize)}</h3></div>`:""}<button class="go" data-a="take" data-v="${esc(r.k)}">Take it and wear it</button>${r.legend?"":`<p class="s m c">${GEAR[csel][3]===5?"Meet the other goals to earn the rest.":"The others can come up again later on."}</p>`}`);
+ over(`<div class="c"><h2>${/^f?boss/.test(r.k)&&r.legend?`Choose your ${W.trophy}`:r.legend?`Claim your ${W.legend}`:"Choose your reward"}</h2><p class="m">${esc(r.title)}${r.sp?` · +${r.sp} ${W.sparks}`:""}</p></div><div id="turn2" class="turn"></div><div class="c"><h3>${g[0]}</h3><div class="s m">${SLOTS[g[1]]}, ${STYLES[g[2]].toLowerCase()}</div></div><div class="three gearg">${opt.map(k=>`<button data-a="csel" data-v="${k}" data-k="${esc(r.k)}" class="${k===csel?"on":""} ${GEAR[k][3]>=3?"lg":""}">${thumb(k)}<span>${GEAR[k][0]}</span></button>`).join("")}</div>${r.prize?`<div class="card c"><b>And your crew prize:</b><h3 style="color:var(--sun)">${esc(r.prize)}</h3></div>`:""}<button class="go" data-a="take" data-v="${esc(r.k)}">Take it and wear it</button>${r.legend?"":`<p class="s m c">${GEAR[csel][3]===5?"Meet the other goals to earn the rest.":"The others can come up again later on."}</p>`}`);
  World&&World.turntable($("#turn2"),wearing(csel));
 }
+const condText=u=>G.fit&&G.cond(u)==="weary"?"Nothing logged for a week":G.fit&&G.cond(u)==="steady"?"Doing fine, warming up":CONDS[G.cond(u)][1],hiText=E=>G.fit?E.hi.replace("check in small","move a little").replace(/check-ins/g,"points").replace(/check-in/g,"point"):E.hi;
 const calmUI=matchMedia("(prefers-reduced-motion:reduce)").matches;
 function who(u){
  if(!D.members[u])return;const b=G.bag(S.uid),me=u===S.uid;if(me)return tab(panel==="me"?"":"me");const c=G.cond(u);
- over(head(nm(u))+`<div class="r"><div class="fullp">${pic(look(u),"pet")}</div><div class="f"><b style="color:${CK[c]};font-size:20px">${CONDS[c][0]}</b><div class="s m">${CONDS[c][1]}</div><div class="s">Level ${G.level(u)} · ${G.lastLog(u)?"checked in "+ago(G.lastLog(u)):"no check-ins yet"}</div><div style="color:var(--rose)" aria-label="Bond ${G.bond(S.uid,u)} of 5">${[0,1,2,3,4].map(i=>ic("heart",`width:18px;height:18px;${i<G.bond(S.uid,u)?"fill:currentColor":"opacity:.4"}`)).join("")}</div></div></div>${G.guide(S.uid)===u?`<p class="pill">Your ${W.guide}</p>`:G.guide(u)===S.uid?`<p class="pill">You are ${nm(u)}'s ${W.guide}</p>`:""}${(()=>{const a=G.about(u);return `${a.vet?`<p class="pill">${ic("star","width:17px;height:17px;color:var(--gold)")} Veteran</p>`:""}${a.bday?`<p class="s">${ic("cake","width:17px;height:17px;vertical-align:-3px")} Birthday ${bdText(a.bday)}</p>`:""}${a.wish?`<p class="s m">Would love: ${esc(a.wish)}</p>`:""}`})()}
- ${G.own(u).map(g=>`<div><div class="r sp"><b>${esc(g.title)}</b><span class="num" style="font-size:20px">${G.pct(g)}%</span></div>${bar(G.pct(g),"var(--fire)")}</div>`).join("")||`<p class="m">No personal goal yet.</p>`}
- <button class="go" data-a="msg" data-v="${esc(u)}">Send a message</button><div class="two"><button class="line" data-a="give" data-v="soup" data-to="${esc(u)}" ${b.soup?"":"disabled"}>${ic("soup")} ${ITEMS.soup[0]} (${b.soup})</button><button class="line" data-a="give" data-v="snowball" data-to="${esc(u)}" ${b.snowball?"":"disabled"}>${ic("snowball")} ${ITEMS.snowball[0]} (${b.snowball})</button></div>${isHost()?`<button class="sm line" data-a="about" data-v="${esc(u)}">Fill in birthday or service for them</button>`:""}${D.group.createdBy===S.uid?`<button class="sm line" data-a="kick" data-v="${esc(u)}">Remove from crew</button>`:""}`);
+ over(head(nm(u))+`<div class="r"><div class="fullp">${pic(look(u),"pet")}</div><div class="f"><b style="color:${CK[c]};font-size:20px">${CONDS[c][0]}</b><div class="s m">${condText(u)}</div><div class="s">Level ${G.level(u)} · ${G.lastLog(u)?(G.fit?"last update ":"checked in ")+ago(G.lastLog(u)):G.fit?"no days yet":"no check-ins yet"}</div><div style="color:var(--rose)" aria-label="Bond ${G.bond(S.uid,u)} of 5">${[0,1,2,3,4].map(i=>ic("heart",`width:18px;height:18px;${i<G.bond(S.uid,u)?"fill:currentColor":"opacity:.4"}`)).join("")}</div></div></div>${G.guide(S.uid)===u?`<p class="pill">Your ${W.guide}</p>`:G.guide(u)===S.uid?`<p class="pill">You are ${nm(u)}'s ${W.guide}</p>`:""}${(()=>{const a=G.about(u);return `${a.vet?`<p class="pill">${ic("star","width:17px;height:17px;color:var(--gold)")} Veteran</p>`:""}${a.bday?`<p class="s">${ic("cake","width:17px;height:17px;vertical-align:-3px")} Birthday ${bdText(a.bday)}</p>`:""}${a.wish?`<p class="s m">Would love: ${esc(a.wish)}</p>`:""}`})()}
+ ${G.fit?`<div class="three c">${[[G.points(u),"points this week"],[G.level(u),"level"],[G.streak(u),"week streak"]].map(([n,t])=>`<div class="card" style="gap:2px"><div class="num" style="font-size:28px">${n}</div><div class="s m">${t}</div></div>`).join("")}</div>${G.off(u)?`<p class="pill">Week off</p>`:""}`:G.own(u).map(g=>`<div><div class="r sp"><b>${esc(g.title)}</b><span class="num" style="font-size:20px">${G.pct(g)}%</span></div>${bar(G.pct(g),"var(--fire)")}</div>`).join("")||`<p class="m">No personal goal yet.</p>`}
+ <button class="go" data-a="msg" data-v="${esc(u)}">Send a message</button>${G.fit?"":`<div class="two"><button class="line" data-a="give" data-v="soup" data-to="${esc(u)}" ${b.soup?"":"disabled"}>${ic("soup")} ${ITEMS.soup[0]} (${b.soup})</button><button class="line" data-a="give" data-v="snowball" data-to="${esc(u)}" ${b.snowball?"":"disabled"}>${ic("snowball")} ${ITEMS.snowball[0]} (${b.snowball})</button></div>`}${isHost()?`<button class="sm line" data-a="about" data-v="${esc(u)}">Fill in birthday or service for them</button>`:""}${D.group.createdBy===S.uid?`<button class="sm line" data-a="kick" data-v="${esc(u)}">Remove from crew</button>`:""}`);
 }
 const LINES={cheer:["You're doing great. Keep going!","Saw your check-in. Proud of you.","Your streak is looking good"],nudge:["How's the goal going this week?","One small step today?","Want to do it together this weekend?"],ask:["I'm stuck. Can we talk this week?","Can you check on me Friday?","How do you stay consistent?"]};
 function msg(u,kind){const k=kind||(["weary","frozen"].includes(G.cond(u))?"nudge":G.guide(S.uid)===u?"ask":"cheer");over(head(`To ${nm(u)}`)+`<form data-f="msg" data-to="${esc(u)}" class="gap"><div class="seg" data-ch="kind">${[["cheer","Cheer"],["nudge","Nudge"],["ask","Ask for help"]].map(([v,n])=>`<button type="button" data-a="kind" data-v="${v}" data-to="${esc(u)}" class="${v===k?"on":""}">${n}</button>`).join("")}</div><textarea id="mtext" name="text" rows="3" maxlength="240" required aria-label="Message">${LINES[k][0]}</textarea><div class="ch">${LINES[k].map(l=>`<button type="button" class="sm" data-a="line">${l}</button>`).join("")}</div><button class="go">Send in the app</button><button type="button" class="line" data-a="sms">Text it from my phone</button></form>`)}
@@ -1714,7 +2029,7 @@ const ACT={
  csel:b=>{csel=b.dataset.v;snd.tap();const r=G.rewards.find(x=>x.k===b.dataset.k);if(r)choose(r,r.pick||G.choices(r.slot))},
  take:async b=>{const r=G.rewards.find(x=>x.k===b.dataset.v),k=csel;if(!r||!GEAR[k])return;b.disabled=true;csel="";await quick(save({id:"c_"+r.k.replace(/[^\w-]/g,""),at:NOW(),t:"claim",k:r.k,sp:r.sp,gear:k}));await quick(S.saveMember(code,{gear:{...look(S.uid).gear,[GEAR[k][1]]:k}}));shut();snd.win();if(panel&&innerWidth<900)tab("");World&&(World.focus(1),World.cheer(S.uid,["#ffd84a","#ffffff","#ff9ec4"]));toast(`You got: ${GEAR[k][0]}`);setTimeout(()=>{World&&World.focus(0);nextChest()},2600)},
  undel:async b=>{await quick(S.saveGoal(code,b.dataset.v,{deleted:false}));toast("Goal is back")},ungone:async b=>{await S.setGone(code,b.dataset.v,false);toast("They're back, with everything they had")},
- bakfile:()=>{if(DEMO)return toast("Backups work on your live site");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(Safe.pack(code,lastRaw))],{type:"application/json"}));a.download=`resolve2027-${code}-${keyOf(Date.now())}.json`;a.click();toast("Backup downloaded. Keep it somewhere safe")},
+ bakfile:()=>{if(DEMO)return toast("Backups work on your live site");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify({...Safe.pack(code,lastRaw),...(G.fit?{scores:FD.scores,myDays:myDays()}:{})})],{type:"application/json"}));a.download=`resolve2027-${code}-${keyOf(Date.now())}.json`;a.click();toast("Backup downloaded. Keep it somewhere safe")},
  bakfind:async b=>{if(DEMO)return toast("Backups work on your live site");if(!synced)return toast("Connect to the internet first");b.disabled=true;b.textContent="Checking...";let n=0;const srcs=[Safe.last(code),Safe.older(code)];
   for(let i=0;i<4;i++)for(const u of[S.uid,...Object.keys(lastRaw.members).filter(x=>x!==S.uid)].slice(0,i?3:8)){const x=await S.readBackup(code,keyOf(addDays(weekStart(Date.now()),-7*i)),u).catch(()=>null);if(x)srcs.push(x)}
   for(const s of srcs){const m=Safe.missing(s,lastRaw,S.uid),o=Safe.out(code);m.entries=m.entries.filter(e=>!o[e.id]);if(m.entries.length||m.goals.length)n+=await Safe.restore(code,m)}
@@ -1724,7 +2039,7 @@ const ACT={
  signout:async()=>{if(S.anonymous&&!DEMO)return toast("Sign in with Google first, or you'd lose this character");stopWatch&&stopWatch();stopWatch=null;await S.signOut();gate("You're signed out on this device.")},
  kick:async b=>{if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="Tap again to remove";return}await S.setGone(code,b.dataset.v,true);shut();toast("Removed. You can bring them back from the Crew page")},
  tab:b=>tab(b.dataset.v),checkin:checkIn,did,supply,finish,shut:()=>{pending=null;shut()},chest:b=>chest(b.dataset.v),openchest:openChest,nextchest:()=>{shut();nextChest()},who:b=>who(b.dataset.v),msg:b=>msg(b.dataset.v),kind:b=>msg(b.dataset.to,b.dataset.v),line:b=>$("#mtext").value=b.textContent,
- chip:b=>{[...b.parentNode.children].forEach(x=>x.classList.toggle("on",x===b));const k=b.parentNode.dataset.ch;if(k==="type")kindShow(b.dataset.v);if(k==="theme"){setSkin(b.dataset.v);backdrop();document.querySelector(".gate .title p").textContent=W.gate;$("#skinb").textContent=SKINS[SKIN].blurb}if(["species","color","lashes","style"].includes(k))preview()},
+ chip:b=>{[...b.parentNode.children].forEach(x=>x.classList.toggle("on",x===b));const k=b.parentNode.dataset.ch;if(k==="type")kindShow(b.dataset.v);if(k==="fw")$("#fwx").hidden=!b.dataset.v;if(k==="theme"){setSkin(b.dataset.v);backdrop();document.querySelector(".gate .title p").textContent=W.gate;$("#skinb").textContent=SKINS[SKIN].blurb}if(["species","color","lashes","style"].includes(k))preview()},
  newgoal:()=>goalForm(),editgoal:b=>goalForm(b.dataset.v),idea:b=>{const x=(IDEAS[D.group.kind]||IDEAS.family)[b.dataset.i],set=(c,v)=>$(`[data-ch="${c}"] [data-v="${v}"]`).click();$("#gt").value=x[0];set("cat",x[1]);set("type",x[2]);set("coop",x[4]?"1":"");if(x[2]==="habit")$("#gf").value=x[3];if(x[2]==="number"){$("#gn").value=x[3];$("#gu").value=x[5]||""}},
  delgoal:async b=>{if(sub.del!==b.dataset.v){sub.del=b.dataset.v;return drawPanel()}sub.del="";await quick(S.delGoal(code,b.dataset.v));toast("Goal removed. You can bring it back from the bottom of this page")},
  mode:async b=>{if(D.group.mode===b.dataset.v)return;await S.updateGroup(code,{mode:b.dataset.v});snd.pick();toast(b.dataset.v==="rival"?"Competition is on for the whole crew":"You're all on one team")},team:()=>S.saveMember(code,{team:G.team(S.uid)==="ember"?"frost":"ember"}),
@@ -1750,25 +2065,26 @@ const ACT={
  google:async()=>{if(DEMO)return toast("Google sign-in works on your live site");const c=D?code:"",live=ready,was=S.uid,guest=S.anonymous;
   /* what this phone knows about the guest, so it can be attached if the Google account already exists */
   const mineHere=guest?[...new Set([...(c?[c]:[]),...ls.get("r2027_recent",[]).map(r=>r.id)])].map(k=>[k,k===c&&lastRaw?.members[was]||Safe.last(k)?.members?.[was]]).filter(x=>x[1]):[];
-  try{await S.google();if(S.uid!==was){stopWatch&&stopWatch();stopWatch=null;for(const[k,o]of mineHere){const m=await S.getMember(k).catch(()=>null);await S.saveMember(k,{...attach(m,o,was),g:true})}}
+  const prof=FD.prof,openOnes=G?.fit?Object.values(myDays()).filter(x=>dayOpen(x.date,NOW())).map(({updatedAt,...x})=>x):[];
+ try{await S.google();if(S.uid!==was){const moved=guest?openOnes:[],prof0=prof;stopWatch&&stopWatch();stopWatch=null;if(prof0&&!await S.getProf().catch(()=>1))await S.saveProf(prof0).catch(()=>{});for(const x of moved)if(!await S.getDay(x.date).catch(()=>1))await S.saveDay(x).catch(()=>{});for(const[k,o]of mineHere){const m=await S.getMember(k).catch(()=>null);await S.saveMember(k,{...attach(m,o,was),g:true})}}
    toast("Signed in as "+S.email);if(c)await enter(c);else await gate()}
   catch(e){console.error(e);const m={"auth/operation-not-allowed":"Google sign-in is switched off. Turn it on in Firebase under Authentication, Sign-in method.","auth/unauthorized-domain":"This site isn't on the approved list. Add it in Firebase under Authentication, Settings, Authorized domains.","auth/popup-blocked":"Your browser blocked the sign-in window. Allow pop-ups and try again.","auth/popup-closed-by-user":"Sign-in was closed before it finished."}[e.code];if(!live&&!$("#gate").innerHTML&&!$("#over").innerHTML)gate();toast(m||"Google sign-in didn't work here. If you opened this inside another app, open it in Safari or Chrome.")}},
  quicklink:async()=>{if(DEMO)return toast("Your one-tap link works on your live site");try{await navigator.clipboard.writeText(link("&go=checkin"));toast("Copied. Open it any time to check in")}catch{over(head("Your check-in link")+`<p style="overflow-wrap:anywhere">${esc(link("&go=checkin"))}</p>`)}},
  standing:async()=>{const U=G.uniNow,ok=U.list.filter(x=>x.p>=.999).map(x=>mem(x.u).name),no=U.list.filter(x=>x.p<.999).map(x=>mem(x.u).name),t=G.trial,p=G.push,text=[`${D.group.name}: ${G.season==="before"?W.base:LANDS[G.region].n}`,`${t.n}: ${G.trialWon?"beaten!":`${t.have} of ${t.need} ${t.goal}`}`,p&&p.state==="build"&&G.season==="on"?`${W.chest}, for ${p.n}: ${Math.round(p.prep)} of 80`:"",ok.length?`On point: ${ok.join(", ")}`:"",no.length?`Still time this week: ${no.join(", ")}`:"",`Check in: ${link("&go=checkin")}`].filter(Boolean).join("\n");
-  over(head("This week's standing")+`<textarea id="stt" rows="8" aria-label="Message">${esc(text)}</textarea><button class="go" data-a="sendst">Send to the group chat</button>`)},
+  over(head("This week's standing")+`<textarea id="stt" rows="8" aria-label="Message">${esc(G.fit?fitStanding():text)}</textarea><button class="go" data-a="sendst">Send to the group chat</button>`)},
  sendst:async()=>{const text=$("#stt").value;if(DEMO)return toast("Sharing works on your live site");try{navigator.share?await navigator.share({text}):(await navigator.clipboard.writeText(text),toast("Copied. Paste it in your group chat"))}catch{}},
  rebuild:async b=>{const c=b.dataset.v,k=Safe.last(c);if(!k)return;try{await S.createGroup(c,{...k.group,createdBy:S.uid})}catch(e){console.error(e);return toast("Only the host can rebuild a crew")}enter(c)},
  mute:()=>{mute=!mute;ls.set("r27mute",mute);drawPanel()},leave:()=>gate(),open:b=>enter(b.dataset.v),
  skip:b=>{S.skip(+b.dataset.v);snd.pick();setTimeout(travel,400);toast(new Date(NOW()).toLocaleDateString(undefined,{month:"long",day:"numeric"})+": your crew kept going. Did you?")},skin:async()=>{const a=Object.keys(SKINS),n=a[(a.indexOf(SKIN)+1)%a.length];await S.updateGroup(code,{theme:n});snd.win();toast(SKINS[n].name)},reset:()=>{S.reset();ls.set("r27walk-TRAIL7","");enter("TRAIL7")}
 };
 /* join an old guest character to this one; if this one is brand new, it takes over the old looks too */
-const attach=(m,o,u)=>{const from=[...new Set([...(m?.from||[]),...(o.from||[]),u])],fresh=!m||!lastRaw||!lastRaw.entries.some(e=>e.uid===S.uid);const{g,gone,from:_,...look}=o;return fresh?{...look,...(m?{joinedAt:m.joinedAt}:{}),from}:{from}};
+const attach=(m,o,u)=>{const from=[...new Set([...(m?.from||[]),...(o.from||[]),u])],fresh=!m||!lastRaw||(!(isFit(lastRaw.group)&&m.name)&&!lastRaw.entries.some(e=>e.uid===S.uid));const{g,gone,from:_,...look}=o;return fresh?{...look,...(m?{joinedAt:m.joinedAt}:{}),from}:{from}};
 document.addEventListener("change",async e=>{if(e.target.id!=="bakin")return;const f=e.target.files[0];if(!f)return;try{if(DEMO)return toast("Backups work on your live site");if(!synced)return toast("Connect to the internet first");const b=JSON.parse(await f.text());if(b.code!==code)return toast("That backup is for a different crew");const n=await Safe.restore(code,Safe.missing(b,lastRaw,S.uid));toast(n?`Put back ${n} item${n>1?"s":""}`:"Nothing was missing")}catch(x){console.error(x);toast("That file isn't a Resolve2027 backup")}});
 const FORM={
  about:async(d,f)=>{const u=f.dataset.to,p=n=>String(n).padStart(2,"0"),bday=d.m&&d.d?`${p(d.m)}-${p(Math.min(+d.d,new Date(2028,+d.m,0).getDate()))}`:"",vet=!!got("vet");if(u===S.uid)await quick(S.saveMember(code,{bday,vet,wish:(d.wish||"").trim()}));else await quick(put({t:"about",to:u,bday,vet}));shut();snd.pick();if(panel)drawPanel();toast(bday?`Saved: ${bdText(bday)}`:"Saved")},
  note:async(d,f)=>{const u=f.dataset.to,k=f.dataset.kind,at=noteDay(u,k),old=G.all.find(e=>e.t==="msg"&&e.uid===S.uid&&e.to===u&&e.kind===k&&e.openAt===at);const e={t:"msg",to:u,kind:k,text:d.text.trim(),treat:d.treat.trim(),openAt:at};await quick(old?save({...e,id:old.id,at:old.at}):put(e));shut();snd.pick();if(panel)drawPanel();toast(at>NOW()?`Sealed until ${when(at)}`:"Sent")},
  prize:async(d,f)=>{await quick(put({t:"prize",ev:f.dataset.ev,text:d.text.trim()}));shut();snd.pick();if(panel)drawPanel();toast("Crew prize saved")},
- create:async d=>{const c=Array.from({length:6},()=>"ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[Math.random()*32|0]).join("");try{await S.createGroup(c,{name:d.name.trim(),kind:got("ck"),mode:got("cm"),theme:got("theme")||"fantasy",createdBy:S.uid,createdAt:NOW(),mentors:{}})}catch(e){console.error(e);return toast("Only the host can start a crew. Sign in with the host's Google account.")}enter(c)},
+ create:async d=>{const c=Array.from({length:6},()=>"ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[Math.random()*32|0]).join("");try{await S.createGroup(c,{name:d.name.trim(),kind:got("ck"),mode:got("cm"),theme:got("theme")||"fantasy",createdBy:S.uid,createdAt:NOW(),mentors:{},...(got("track")==="fit"?{track:"fit"}:{})})}catch(e){console.error(e);return toast("Only the host can start a crew. Sign in with the host's Google account.")}enter(c)},
  join:d=>enter(d.code),hop:d=>hop(d.code),
  join2:async d=>{const o=prevMe()||{};await S.saveMember(code,{...heroForm(d),...(o.bday?{bday:o.bday,wish:o.wish||""}:{}),...(o.vet?{vet:true}:{}),...(S.email?{g:true}:{}),gear:{outfit:"tunic",hat:"none",back:"pack",hand:"none",pet:"none",aura:"none"},joinedAt:NOW()});S.addCrew(code,D.group.name);shut();start()},
  dress:async d=>{await quick(S.saveMember(code,heroForm(d)));shut();World&&World.cheer(S.uid)},
@@ -1784,6 +2100,8 @@ document.addEventListener("submit",e=>{e.preventDefault();const f=e.target;if(f.
 document.addEventListener("input",e=>{if(e.target.id==="gt"){const h=$("#hint");if(h)h.hidden=!/^\s*(stop|quit|no |not |don.?t|avoid|less|give up|cut out)/i.test(e.target.value)}});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&ready){if($("#over").classList.contains("on")){if(!$("[data-f=join2]"))ACT.shut()}else if(panel)tab("")}});
 
+P.trail="M8 4c2 0 3 2 3 5s-1 4-3 4-3-2-3-4 1-5 3-5zM6 16h4v2a2 2 0 0 1-4 0zM17 7c2 0 3 2 3 5s-1 4-3 4-3-2-3-4 1-5 3-5zM15 19h4v1a2 2 0 0 1-4 0z";
+Object.assign(ACT,FITACT);Object.assign(FORM,FITFORM);
 /* ---------- start ---------- */
 let GOQ=new URLSearchParams(location.search).get("go")==="checkin";
 const HOSTQ=new URLSearchParams(location.search).has("host");
@@ -1796,21 +2114,22 @@ async function gate(m,lost){
  ${rec.length?`<div class="card"><h3>Your crews</h3>${rec.map(r=>`<button class="go" data-a="open" data-v="${esc(r.id)}">${esc(r.name)}</button>`).join("")}</div>`:""}
  ${S.email?`<div class="card"><p class="s">Signed in as ${esc(S.email)}</p><button class="line" data-a="signout">Sign out</button></div>`:gcard("Sign in","Get back to your character from any phone or computer.")}
  <form class="card" data-f="join"><h3>Join with an invite code</h3><div class="r"><input id="jc" name="code" required maxlength="6" autocapitalize="characters" autocomplete="off" aria-label="Crew code" placeholder="6 letters" style="text-transform:uppercase"><button class="go">Join</button></div></form>
- ${host?`<form class="card" data-f="create"><h3>Start a crew</h3><input id="cn" name="name" required maxlength="32" placeholder="Crew name" aria-label="Crew name">${chips("ck",[["family","Family"],["friends","Friends"],["coworkers","Coworkers"]],"family")}${chips("cm",[["coop","All together"],["rival","Friendly competition"]],"coop")}<b>Pick a world</b><div class="two skins" data-ch="theme">${Object.entries(SKINS).map(([k,s])=>`<button type="button" data-a="chip" data-v="${k}" class="${k===SKIN?"on":""}"><i style="background:linear-gradient(100deg,${s.sw[0]} 0 40%,${s.sw[1]} 40% 70%,${s.sw[2]} 70%)"></i>${s.name}</button>`).join("")}</div><p class="s m" id="skinb">${SKINS[SKIN].blurb}</p><p class="s m">The world is locked in for the whole year once you create the crew.</p><button class="sun">Create crew</button></form>`:""}</div>`};
+ ${host?`<form class="card" data-f="create"><h3>Start a crew</h3><input id="cn" name="name" required maxlength="32" placeholder="Crew name" aria-label="Crew name">${chips("ck",[["family","Family"],["friends","Friends"],["coworkers","Coworkers"]],"family")}<div id="cmw">${chips("cm",[["coop","All together"],["rival","Friendly competition"]],"coop")}</div><b>What will you track?</b><div class="gap" data-ch="track">${[["goals","goal","Our own goals","Everyone picks resolutions and checks in"],["fit","heart","Fitness tracking only","Same workout, steps and cardio targets for all"]].map(([k,i,n,d])=>`<button type="button" data-a="chip" data-v="${k}" class="crewr ${k==="goals"?"on":""}">${icon(i,"width:28px;height:28px;flex:none;margin:0 6px")}<span class="f"><b>${n}</b><span class="s m">${d}</span></span></button>`).join("")}</div><b>Pick a world</b><div class="two skins" data-ch="theme">${Object.entries(SKINS).map(([k,s])=>`<button type="button" data-a="chip" data-v="${k}" class="${k===SKIN?"on":""}"><i style="background:linear-gradient(100deg,${s.sw[0]} 0 40%,${s.sw[1]} 40% 70%,${s.sw[2]} 70%)"></i>${s.name}</button>`).join("")}</div><p class="s m" id="skinb">${SKINS[SKIN].blurb}</p><p class="s m">The world and what you track are locked in once you create the crew.</p><button class="sun">Create crew</button></form>`:""}</div>`};
  const k=DEMO?"r27drec":"r2027_recent",loc=ls.get(k,[]);draw(loc,HOSTQ||hostOK);if(!S||!S.crews)return;
  const[cloud,host]=await Promise.all([S.crews(),S.canHost()]);if(D||ready||document.activeElement?.closest?.("#gate form"))return;const seen=new Set(loc.map(r=>r.id));draw([...loc,...cloud.filter(r=>!seen.has(r.id))],host||HOSTQ||hostOK);
 }
 let isBlocked=false;function blocked(e){if(isBlocked)return;isBlocked=true;gate(e?.code==="resource-exhausted"?"The free database has hit today's limit. Nothing is lost. It opens again tomorrow.":"The database refused to open this crew. In the Firebase console, open Firestore, then Rules, and publish the new firestore.rules file.")}
-function start(){$("#gate").className="";show(true);ready=true;isBlocked=false;stopWatch&&stopWatch();healed=false;synced=false;lastRaw=null;unsaved=false;const c=code;stopWatch=S.watch(code,(s,live)=>{if(code!==c)return;refresh(s,live);if(!helloed&&G&&live){helloed=true;hello()}})}
+function start(){$("#gate").className="";show(true);ready=true;isBlocked=false;stopWatch&&stopWatch();healed=false;synced=false;lastRaw=null;unsaved=false;const c=code;const sub_=S.watch(code,(s,live)=>{if(code!==c)return;refresh(s,live);if(isFit(s.group))return fitHello();if(!helloed&&G&&live){helloed=true;hello()}});stopWatch=()=>{sub_();fitStop()}}
 let hostOK=false;
 async function hello(){
  await travel();if(!ready)return;
  hostOK=HOSTQ||D.group.createdBy===S.uid||await S.canHost().catch(()=>false);if(!ready)return;loadCrews().then(()=>ready&&hud());
- if(!G.goalsOf(S.uid).length)return goalForm();
+ if(linkDay&&!G.fit){const f=ls.get(RK,[]).find(r=>isFit(Safe.last(r.id)?.group));if(f)return hop(f.id);linkDay=null;toast("That link is for a fitness crew. Open it from there")}
+ if(G.fit){if(fitFirst())return}else if(!G.goalsOf(S.uid).length)return goalForm();
  if(GOQ){GOQ=false;return checkIn()}
  if(dayCard())return;
  if(!DEMO&&!G.about(S.uid).bday&&!ls.get(`r27ask-${code}`,0)){ls.set(`r27ask-${code}`,1);return aboutForm(S.uid,1)}
- const k=`r27mo-${code}-${G.region}`;if(G.season==="on"&&!ls.get(k,0)&&!DEMO){ls.set(k,1);chapter()}
+ const k=`r27mo-${code}-${G.region}`;if(G.season==="on"&&!ls.get(k,0)&&!DEMO){ls.set(k,1);G.fit?fitChapter():chapter()}
 }
 /* a clean slate at the start of every month */
 function chapter(){const p=G.push,L=LANDS[G.region];over(`<div class="c"><h1>${L.n}</h1><p>New month, clean slate. Whatever happened last month is behind you.</p></div>${G.pushMonth&&p?`<div class="card" style="background:#7a1f35"><h3>${W.push}</h3><p>${p.n} arrives ${when(p.bossW)}. Every check-in earns 1.5 times the ${W.sparks} until then, and each week you all keep up, ${W.fill}.</p></div>`:`<div class="card"><h3>Steady month</h3><p>Nothing big to face this month. A good time to settle into your rhythm before the next push.</p></div>`}${G.own(S.uid).map(g=>`<div class="r"><div class="f"><b>${esc(g.title)}</b><div class="s m">${G.pct(g)}%${g.type==="habit"?`, ${g.target} times a week`:""}</div></div><button class="sm line" data-a="editgoal" data-v="${esc(g.id)}">Adjust</button></div>`).join("")}${hostOK?`<button class="line" data-a="bakfile">Download this month's crew backup</button>`:""}<button class="go" data-a="shut">Let's go</button>`)}
@@ -1833,7 +2152,7 @@ async function enter(c){
  show(false);try{World&&World.init($("#world"),$("#tags"),u=>{if(!ready)return;if(u)who(u);else if(panel)tab("")})}catch(e){console.error(e)}
  try{backdrop()}catch(e){console.error(e)}
  if(DEMO)$("#demo").innerHTML=`<span>Demo</span><button class="sm" data-a="skip" data-v="1">+Day</button><button class="sm" data-a="skip" data-v="7">+Week</button><button class="sm" data-a="skip" data-v="30">+Month</button><button class="sm" data-a="holiday">Holiday</button><button class="sm" data-a="skin">Skin</button><button class="sm" data-a="reset">Restart</button>`;
- try{S=DEMO?demoStore():await fireStore();const c=new URLSearchParams(location.search).get("group")||(DEMO?"TRAIL7":"");c?await enter(c):gate()}catch(e){console.error(e);S??={email:"",anonymous:true};gate("Couldn't connect. Check your signal, then reload.")}
+ try{takeHash();S=DEMO?demoStore():await fireStore();const c=new URLSearchParams(location.search).get("group")||(DEMO?"TRAIL7":"");c?await enter(c):gate()}catch(e){console.error(e);S??={email:"",anonymous:true};gate("Couldn't connect. Check your signal, then reload.")}
  setInterval(()=>ready&&!pending&&refresh(),6e4);
  if(!DEMO&&/^http/.test(location.protocol)){const mine=Date.parse(document.lastModified),t0=Date.now();let last=0;const look=async()=>{if(document.hidden||Date.now()-last<6e5)return;last=Date.now();try{const r=await fetch(location.pathname,{method:"HEAD",cache:"no-store"}),m=Date.parse(r.headers.get("last-modified")||"");if(r.ok&&m&&mine<t0-5e3&&m>mine+2e3&&!$("#newv"))document.body.insertAdjacentHTML("beforeend",`<button id="newv" data-a="update">${ic("spark","width:18px;height:18px")} New version ready. <b>Update</b></button>`)}catch{}};setTimeout(look,15e3);setInterval(look,6e5);document.addEventListener("visibilitychange",look)}addEventListener("resize",()=>ready&&stage());
 })();
